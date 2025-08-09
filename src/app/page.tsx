@@ -12,21 +12,24 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { Slider } from '@/components/ui/slider';
 
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
   const [isLoadingText, setIsLoadingText] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [isClient, setIsClient] = useState(false);
-  
+
   // Speech Synthesis State
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const synthRef = useRef<SpeechSynthesis | null>(null);
 
   useEffect(() => {
     setIsClient(true);
+    if (typeof window !== 'undefined') {
+      synthRef.current = window.speechSynthesis;
+    }
   }, []);
 
   const { toast } = useToast();
@@ -51,22 +54,22 @@ export default function Home(): ReactElement {
     }
   };
 
-  const handleClearBook = () => {
-    const synth = window.speechSynthesis;
-    if(synth.speaking) {
+  const handleClearBook = useCallback(() => {
+    const synth = synthRef.current;
+    if (synth?.speaking) {
       synth.cancel();
     }
     setBookText('');
     setIsPlaying(false);
     setPlaybackProgress(0);
     utteranceRef.current = null;
-  };
+  }, [setBookText]);
 
   // Setup utterance and event listeners
   useEffect(() => {
-    if (!isClient || !bookText) return;
+    if (!isClient || !bookText || !synthRef.current) return;
+    const synth = synthRef.current;
 
-    const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(bookText);
     utteranceRef.current = utterance;
 
@@ -80,50 +83,51 @@ export default function Home(): ReactElement {
       setError(`Speech error: ${event.error}`);
       setIsPlaying(false);
     };
-    
+
     const handleBoundary = (event: SpeechSynthesisEvent) => {
-        if (event.name === 'word') {
-            const progress = (event.charIndex + event.charLength) / bookText.length * 100;
-            setPlaybackProgress(progress);
-        }
+      if (event.name === 'word' && utteranceRef.current) {
+        const progress = (event.charIndex + event.charLength) / (utteranceRef.current.text.length) * 100;
+        setPlaybackProgress(progress);
+      }
     };
 
     utterance.addEventListener('end', handleEnd);
     utterance.addEventListener('error', handleError);
     utterance.addEventListener('boundary', handleBoundary);
-    
-    // Cleanup
+
     return () => {
       utterance.removeEventListener('end', handleEnd);
       utterance.removeEventListener('error', handleError);
       utterance.removeEventListener('boundary', handleBoundary);
-      if (synth.speaking && synth.getVoices().length > 0) {
+      if (synth.speaking) {
         synth.cancel();
       }
     };
   }, [isClient, bookText]);
 
 
-  const handlePlayPause = () => {
-    const synth = window.speechSynthesis;
-    if (!utteranceRef.current) return;
-    
-    if (isPlaying) {
-      synth.pause();
-    } else {
-      if (synth.paused) {
+  const handlePlayPause = useCallback(() => {
+    const synth = synthRef.current;
+    if (!synth || !utteranceRef.current) return;
+
+    if (synth.speaking) {
+      if(synth.paused) {
         synth.resume();
+        setIsPlaying(true);
       } else {
-        // Reset progress if starting from the beginning
-        if (playbackProgress >= 100) {
-            setPlaybackProgress(0);
-        }
-        synth.speak(utteranceRef.current);
+        synth.pause();
+        setIsPlaying(false);
       }
+    } else {
+      if (playbackProgress >= 100) {
+        setPlaybackProgress(0);
+      }
+      synth.speak(utteranceRef.current);
+      setIsPlaying(true);
     }
-    setIsPlaying(!isPlaying);
-  };
-  
+  }, [playbackProgress]);
+
+
   if (!isClient) {
     return null; // Render nothing on the server to prevent hydration issues
   }
