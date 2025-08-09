@@ -6,13 +6,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { type TableOfContentsEntry } from '@/types';
+import { cn } from '@/lib/utils';
 
 interface TableOfContentsProps {
   toc: TableOfContentsEntry[];
   onItemClick: (title: string) => void;
+  activeIndex: number | null;
 }
 
-export function TableOfContents({ toc, onItemClick }: TableOfContentsProps): ReactElement {
+export function TableOfContents({ toc, onItemClick, activeIndex }: TableOfContentsProps): ReactElement {
   
   return (
     <Card className="w-full max-w-xs shadow-md shrink-0 h-full">
@@ -26,7 +28,10 @@ export function TableOfContents({ toc, onItemClick }: TableOfContentsProps): Rea
                         <li key={index}>
                             <Button 
                                 variant="ghost" 
-                                className="w-full justify-start text-left h-auto py-1"
+                                className={cn(
+                                    "w-full justify-start text-left h-auto py-1",
+                                    index === activeIndex && "bg-accent text-accent-foreground"
+                                )}
                                 style={{ paddingLeft: `${item.level * 1.5 + 0.5}rem`}}
                                 onClick={() => onItemClick(item.title)}
                             >
