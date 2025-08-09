@@ -26,9 +26,10 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     if (utteranceRef.current) {
         utteranceRef.current.onboundary = null;
         utteranceRef.current.onend = null;
-        utteranceRef.current = null;
     }
-    synth.cancel();
+    synth.cancel(); // Stop any speech
+    utteranceRef.current = null;
+    
     if(timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -48,7 +49,10 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       synth.resume();
       setSpeechState('speaking');
     } else { // 'idle'
-      cleanupSpeech();
+      // Stop any previous speech before starting a new one
+      if (synth.speaking || synth.paused) {
+        cleanupSpeech();
+      }
       
       const utterance = new SpeechSynthesisUtterance(selectedText);
       utteranceRef.current = utterance;
@@ -57,17 +61,16 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
         onBoundary(event.charIndex);
       };
 
-      utterance.onstart = () => setSpeechState('speaking');
-      utterance.onpause = () => setSpeechState('paused');
-      utterance.onresume = () => setSpeechState('speaking');
       utterance.onend = () => {
         cleanupSpeech();
       };
+
       utterance.onerror = (event) => {
         console.error('Speech synthesis error:', event.error)
         cleanupSpeech();
       };
       
+      setSpeechState('speaking');
       synth.speak(utterance);
 
       if (timeLimit > 0) {
@@ -80,17 +83,12 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     }
   };
 
+  // Cleanup effect when the component unmounts or when the selected text changes
   useEffect(() => {
-    // When selected text changes, stop any ongoing speech.
-    cleanupSpeech();
-  }, [selectedText, cleanupSpeech]);
-
-  useEffect(() => {
-    // Cleanup on unmount
     return () => {
       cleanupSpeech();
     };
-  }, [cleanupSpeech]);
+  }, [selectedText, cleanupSpeech]);
 
 
   return (

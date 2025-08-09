@@ -116,8 +116,8 @@ export default function Home(): ReactElement {
             <TextViewer 
               text={text} 
               onSelectionChange={handleSelectionChange} 
-              highlightUntil={speechBoundary > 0 ? speechBoundary : undefined}
-              highlightAnchor={selectedText}
+              speechBoundary={speechBoundary > 0 ? speechBoundary : undefined}
+              highlightedText={selectedText}
             />
           </div>
         )}

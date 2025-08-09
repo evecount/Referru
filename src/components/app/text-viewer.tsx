@@ -7,16 +7,16 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 interface TextViewerProps {
   text: string;
   onSelectionChange: (selectedText: string) => void;
-  highlightUntil?: number;
-  highlightAnchor?: string;
+  highlightedText: string;
+  speechBoundary?: number;
 }
 
-export function TextViewer({ text, onSelectionChange, highlightUntil, highlightAnchor }: TextViewerProps): ReactElement {
+export function TextViewer({ text, onSelectionChange, highlightedText, speechBoundary }: TextViewerProps): ReactElement {
   const textRef = useRef<HTMLDivElement>(null);
 
   const handleSelection = (): void => {
     // We only update the selection if we are not in speech-highlighting mode
-    if (!highlightUntil) {
+    if (!speechBoundary) {
         const selection = window.getSelection();
         if (selection) {
           onSelectionChange(selection.toString().trim());
@@ -25,34 +25,45 @@ export function TextViewer({ text, onSelectionChange, highlightUntil, highlightA
   };
 
   const content = useMemo(() => {
-    if (!highlightUntil || !highlightAnchor) {
+    if (!highlightedText) {
       return <>{text}</>;
     }
 
-    const startIndex = text.indexOf(highlightAnchor);
+    const startIndex = text.indexOf(highlightedText);
     if (startIndex === -1) {
       return <>{text}</>;
     }
+
+    const preMatch = text.substring(0, startIndex);
+    const postMatch = text.substring(startIndex + highlightedText.length);
+    
+    if (speechBoundary === undefined) {
+       return (
+        <>
+          {preMatch}
+          <mark className="bg-accent/50 selection:bg-accent/70">{highlightedText}</mark>
+          {postMatch}
+        </>
+      );
+    }
     
     // Find the end of the last word within the boundary
-    const textToHighlight = highlightAnchor.substring(0, highlightUntil);
+    const textToHighlight = highlightedText.substring(0, speechBoundary);
     const lastSpace = textToHighlight.lastIndexOf(' ');
-    const boundary = lastSpace > -1 ? lastSpace : highlightUntil;
+    const boundary = lastSpace > -1 ? lastSpace : speechBoundary;
 
-    const preHighlightText = text.substring(0, startIndex);
-    const highlightedText = highlightAnchor.substring(0, boundary);
-    const postHighlightText = highlightAnchor.substring(boundary);
-    const remainingText = text.substring(startIndex + highlightAnchor.length);
+    const spokenPart = highlightedText.substring(0, boundary);
+    const unspokenPart = highlightedText.substring(boundary);
 
     return (
       <>
-        {preHighlightText}
-        <span className="bg-accent/70">{highlightedText}</span>
-        {postHighlightText}
-        {remainingText}
+        {preMatch}
+        <mark className="bg-primary/50 selection:bg-accent/70 text-primary-foreground/90">{spokenPart}</mark>
+        <mark className="bg-accent/50 selection:bg-accent/70">{unspokenPart}</mark>
+        {postMatch}
       </>
     );
-  }, [text, highlightUntil, highlightAnchor]);
+  }, [text, highlightedText, speechBoundary]);
 
 
   return (
@@ -61,7 +72,7 @@ export function TextViewer({ text, onSelectionChange, highlightUntil, highlightA
         <CardContent className="p-6">
           <div
             ref={textRef}
-            className="whitespace-pre-wrap font-body text-base leading-relaxed selection:bg-accent/50"
+            className="whitespace-pre-wrap font-body text-base leading-relaxed"
             onMouseUp={handleSelection}
             onKeyUp={handleSelection}
           >
