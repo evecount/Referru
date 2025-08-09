@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
-import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward } from 'lucide-react';
+import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward, PanelLeft } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { useToast } from '@/hooks/use-toast';
 import { extractTextFromPDF } from '@/lib/pdf-parser';
@@ -14,9 +14,11 @@ import { Progress } from '@/components/ui/progress';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { generateFlashcards, type GenerateFlashcardsOutput } from '@/ai/flows/flashcard-flow';
 import { summarizeText, type SummarizeTextOutput } from '@/ai/flows/summarize-text-flow';
+import { extractTableOfContents, type TableOfContentsEntry } from '@/ai/flows/extract-toc-flow';
 import { TextViewer } from '@/components/app/text-viewer';
 import { StudyControls } from '@/components/app/study-controls';
 import { FlashcardViewer } from '@/components/app/flashcard-viewer';
+import { TableOfContents } from '@/components/app/table-of-contents';
 
 // We can use a reference to the pre-uploaded textbook.
 // In a real app, you might use a file from a public URL or a file management service.
@@ -26,6 +28,7 @@ const PRELOADED_TEXTBOOK_PATH = '/home/user/studio/docs/quantum-computation-and-
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
   const [isLoadingText, setIsLoadingText] = useState<boolean>(false);
+  const [loadingStatus, setLoadingStatus] = useState('');
   const [error, setError] = useState<string>('');
   const [isClient, setIsClient] = useState(false);
 
@@ -44,19 +47,31 @@ export default function Home(): ReactElement {
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summary, setSummary] = useState<SummarizeTextOutput | null>(null);
 
+  // ToC State
+  const [tableOfContents, setTableOfContents] = useLocalStorage<TableOfContentsEntry[] | null>('tableOfContents', null);
+  const [isTocOpen, setIsTocOpen] = useState(true);
+  const textViewerRef = useRef<HTMLDivElement>(null);
+
   const { toast } = useToast();
 
   const handlePdfLoad = useCallback(async (source: File | string): Promise<void> => {
     setIsLoadingText(true);
     setError('');
+    setLoadingStatus('Reading your textbook...');
     // We keep the old text until the new one is loaded to avoid flicker
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
     setSummary(null);
+    setTableOfContents(null);
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
+      
+      setLoadingStatus('Extracting Table of Contents...');
+      const tocResult = await extractTableOfContents({ text: extractedText.substring(0, 20000) }); // Use first N chars for ToC
+      setTableOfContents(tocResult.tableOfContents);
+
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'An unknown error occurred.';
       setError(`Failed to load PDF: ${message}`);
@@ -67,8 +82,9 @@ export default function Home(): ReactElement {
       });
     } finally {
       setIsLoadingText(false);
+      setLoadingStatus('');
     }
-  }, [setBookText, setAudioUrl, toast]);
+  }, [setBookText, setAudioUrl, toast, setTableOfContents]);
   
   
   useEffect(() => {
@@ -103,10 +119,12 @@ export default function Home(): ReactElement {
     setSelectedText('');
     setFlashcards(null);
     setSummary(null);
+    setTableOfContents(null);
     window.localStorage.removeItem('bookText');
     window.localStorage.removeItem('audioUrl');
     window.localStorage.removeItem('lastPlaybackTime');
-  }, [setBookText, setAudioUrl, setLastPlaybackTime]);
+    window.localStorage.removeItem('tableOfContents');
+  }, [setBookText, setAudioUrl, setLastPlaybackTime, setTableOfContents]);
 
   const handleSynthesizeAudio = useCallback(async () => {
     if (!selectedText) return;
@@ -221,6 +239,19 @@ export default function Home(): ReactElement {
     }
   }
 
+  const handleTocItemClick = useCallback((title: string) => {
+    if (!textViewerRef.current) return;
+
+    const walker = document.createTreeWalker(textViewerRef.current, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while(node = walker.nextNode()) {
+        if(node.nodeValue && node.nodeValue.trim().startsWith(title)) {
+            (node.parentElement as HTMLElement)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            break;
+        }
+    }
+  }, []);
+
   if (!isClient) {
     // Render a static loading state on the server to prevent hydration errors.
     return (
@@ -245,7 +276,7 @@ export default function Home(): ReactElement {
         {showLoadingIndicator && (
            <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
               <Loader2 className="h-12 w-12 animate-spin text-primary" />
-              <p className="font-headline text-lg">Loading your textbook...</p>
+              <p className="font-headline text-lg">{loadingStatus || 'Loading your textbook...'}</p>
             </div>
         )}
 
@@ -259,52 +290,67 @@ export default function Home(): ReactElement {
 
         {bookText && !showLoadingIndicator && (
           <div className="w-full flex flex-col gap-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="flex flex-col gap-4">
-                <p className="font-headline text-2xl text-primary">Textbook Content</p>
-                <TextViewer text={bookText} onSelectionChange={handleSelectionChange} />
-              </div>
-              <div className="flex flex-col gap-4">
-                 <p className="font-headline text-2xl text-primary">Study Zone</p>
-                <StudyControls
-                  selectedText={selectedText}
-                  onGenerateFlashcards={handleGenerateFlashcards}
-                  onSynthesizeAudio={handleSynthesizeAudio}
-                  onGenerateSummary={handleGenerateSummary}
-                  isGenerating={isGenerating}
-                  isSynthesizing={isSynthesizing}
-                  isSummarizing={isSummarizing}
-                />
-                 {isSummarizing && (
-                    <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
-                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                        <p className="font-headline text-lg">Generating summary...</p>
-                    </div>
-                 )}
-                 {summary && (
-                    <Card>
-                        <CardContent className="p-6">
-                           <h3 className="font-headline text-lg mb-2 text-primary">Chapter 1 Summary</h3>
-                           <p className="font-body text-base leading-relaxed">{summary.summary}</p>
-                        </CardContent>
-                    </Card>
-                 )}
-                 {flashcards && flashcards.flashcards.length > 0 && (
-                  <FlashcardViewer flashcards={flashcards.flashcards} />
-                )}
-                 {flashcards && flashcards.flashcards.length === 0 && !isGenerating &&(
-                   <Card>
-                      <CardContent className="p-6">
-                        <p className="text-muted-foreground">No flashcards were generated for the selected text. Try selecting a larger or different portion of the text.</p>
-                      </CardContent>
-                    </Card>
-                 )}
-                 {isSynthesizing && (
-                    <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
-                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                        <p className="font-headline text-lg">Generating audio for selection...</p>
-                    </div>
-                 )}
+            <div className="flex gap-6">
+               <TableOfContents 
+                  isOpen={isTocOpen} 
+                  toc={tableOfContents || []}
+                  onItemClick={handleTocItemClick}
+               />
+
+              <div className="flex-grow w-full flex flex-col gap-6">
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="icon" onClick={() => setIsTocOpen(!isTocOpen)}>
+                        <PanelLeft className="h-5 w-5" />
+                    </Button>
+                     <p className="font-headline text-2xl text-primary">Textbook Content</p>
+                  </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="flex flex-col gap-4">
+                    <TextViewer ref={textViewerRef} text={bookText} onSelectionChange={handleSelectionChange} />
+                  </div>
+                  <div className="flex flex-col gap-4">
+                    <p className="font-headline text-2xl text-primary">Study Zone</p>
+                    <StudyControls
+                      selectedText={selectedText}
+                      onGenerateFlashcards={handleGenerateFlashcards}
+                      onSynthesizeAudio={handleSynthesizeAudio}
+                      onGenerateSummary={handleGenerateSummary}
+                      isGenerating={isGenerating}
+                      isSynthesizing={isSynthesizing}
+                      isSummarizing={isSummarizing}
+                    />
+                    {isSummarizing && (
+                        <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
+                            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                            <p className="font-headline text-lg">Generating summary...</p>
+                        </div>
+                    )}
+                    {summary && (
+                        <Card>
+                            <CardContent className="p-6">
+                              <h3 className="font-headline text-lg mb-2 text-primary">Chapter 1 Summary</h3>
+                              <p className="font-body text-base leading-relaxed">{summary.summary}</p>
+                            </CardContent>
+                        </Card>
+                    )}
+                    {flashcards && flashcards.flashcards.length > 0 && (
+                      <FlashcardViewer flashcards={flashcards.flashcards} />
+                    )}
+                    {flashcards && flashcards.flashcards.length === 0 && !isGenerating &&(
+                      <Card>
+                          <CardContent className="p-6">
+                            <p className="text-muted-foreground">No flashcards were generated for the selected text. Try selecting a larger or different portion of the text.</p>
+                          </CardContent>
+                        </Card>
+                    )}
+                    {isSynthesizing && (
+                        <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
+                            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                            <p className="font-headline text-lg">Generating audio for selection...</p>
+                        </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
