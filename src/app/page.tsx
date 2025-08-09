@@ -83,7 +83,7 @@ export default function Home(): ReactElement {
     } finally {
       setIsSynthesizing(false);
     }
-  }, [bookText, setAudioUrl]);
+  }, [bookText, setAudioUrl, toast]);
 
   // Effect to synthesize audio when bookText is available and audioUrl is not
   useEffect(() => {
@@ -114,6 +114,13 @@ export default function Home(): ReactElement {
     setIsPlaying(false);
     setPlaybackProgress(100);
   };
+  
+  const handleSeek = (direction: 'forward' | 'backward') => {
+    if(audioRef.current) {
+      const newTime = audioRef.current.currentTime + (direction === 'forward' ? 10 : -10);
+      audioRef.current.currentTime = Math.max(0, newTime);
+    }
+  }
 
   if (!isClient) {
     return null; // Render nothing on the server to prevent hydration issues
@@ -133,6 +140,9 @@ export default function Home(): ReactElement {
           <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
             <Loader2 className="h-12 w-12 animate-spin text-primary" />
             <p className="font-headline text-lg">{isLoadingText ? 'Reading your textbook...' : 'Generating audio...'}</p>
+            <p className="text-sm text-center max-w-md">
+              {isSynthesizing && 'This can take a few moments for longer texts. Please be patient.'}
+            </p>
           </div>
         )}
 
@@ -154,18 +164,21 @@ export default function Home(): ReactElement {
                         src={audioUrl}
                         onTimeUpdate={handleTimeUpdate}
                         onEnded={handleAudioEnded}
+                        onLoadedMetadata={() => {
+                          // Ready to play
+                        }}
                         onPlay={() => setIsPlaying(true)}
                         onPause={() => setIsPlaying(false)}
                         className="hidden"
                     />
                     <div className="w-full flex items-center justify-center gap-4">
-                        <Button variant="ghost" size="icon" disabled>
+                        <Button variant="ghost" size="icon" onClick={() => handleSeek('backward')}>
                             <Rewind className="h-6 w-6" />
                         </Button>
                         <Button variant="default" size="lg" onClick={handlePlayPause} className="w-24">
                             {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8" />}
                         </Button>
-                         <Button variant="ghost" size="icon" disabled>
+                         <Button variant="ghost" size="icon" onClick={() => handleSeek('forward')}>
                             <FastForward className="h-6 w-6" />
                         </Button>
                     </div>
