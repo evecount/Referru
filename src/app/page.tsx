@@ -14,7 +14,7 @@ import { Progress } from '@/components/ui/progress';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { generateFlashcards, type GenerateFlashcardsOutput } from '@/ai/flows/flashcard-flow';
 import { summarizeText, type SummarizeTextOutput } from '@/ai/flows/summarize-text-flow';
-import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
+import { extractTableOfContents, type ExtractTocOutput } from '@/ai/flows/extract-toc-flow';
 import type { TableOfContentsEntry } from '@/types';
 import { TextViewer } from '@/components/app/text-viewer';
 import { StudyControls } from '@/components/app/study-controls';
@@ -51,7 +51,7 @@ export default function Home(): ReactElement {
   const [summary, setSummary] = useState<SummarizeTextOutput | null>(null);
 
   // ToC State
-  const [tableOfContents, setTableOfContents] = useLocalStorage<TableOfContentsEntry[] | null>('tableOfContents', null);
+  const [tableOfContents, setTableOfContents] = useLocalStorage<ExtractTocOutput | null>('tableOfContents', null);
   const [isTocOpen, setIsTocOpen] = useState(true);
   const [isTocSheetOpen, setIsTocSheetOpen] = useState(false);
   const textViewerRef = useRef<HTMLDivElement>(null);
@@ -91,7 +91,7 @@ export default function Home(): ReactElement {
       setLoadingStatus('Extracting Table of Contents...');
       const tocResult = await extractTableOfContents({ text: extractedText.substring(0, 20000) });
       if (tocResult && tocResult.tableOfContents) {
-        setTableOfContents(tocResult.tableOfContents);
+        setTableOfContents(tocResult);
       } else {
         throw new Error('AI failed to extract a valid table of contents.');
       }
@@ -304,12 +304,12 @@ export default function Home(): ReactElement {
   
   const showLoadingIndicator = isLoadingText || (isClient && !bookText);
 
-  const tocComponent = (
+  const tocComponent = tableOfContents && tableOfContents.tableOfContents.length > 0 ? (
      <TableOfContents 
-        toc={tableOfContents || []}
+        toc={tableOfContents.tableOfContents}
         onItemClick={handleTocItemClick}
       />
-  );
+  ) : null;
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
@@ -339,7 +339,7 @@ export default function Home(): ReactElement {
                      {isMobile ? (
                        <Sheet open={isTocSheetOpen} onOpenChange={setIsTocSheetOpen}>
                          <SheetTrigger asChild>
-                           <Button variant="outline" size="icon">
+                           <Button variant="outline" size="icon" disabled={!tocComponent}>
                              <Menu className="h-5 w-5" />
                            </Button>
                          </SheetTrigger>
@@ -348,7 +348,7 @@ export default function Home(): ReactElement {
                          </SheetContent>
                        </Sheet>
                      ) : (
-                       <Button variant="outline" size="icon" onClick={() => setIsTocOpen(!isTocOpen)}>
+                       <Button variant="outline" size="icon" onClick={() => setIsTocOpen(!isTocOpen)} disabled={!tocComponent}>
                            <PanelLeft className="h-5 w-5" />
                        </Button>
                      )}
