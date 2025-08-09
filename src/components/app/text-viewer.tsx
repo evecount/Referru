@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useCallback, type ReactElement } from 'react';
+import { useCallback, type ReactElement, useMemo } from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '../ui/card';
 
@@ -18,13 +18,17 @@ export function TextViewer({ text, onSelectionChange }: TextViewerProps): ReactE
     }
   }, [onSelectionChange]);
 
+  const textLines = useMemo(() => text.split('\n'), [text]);
+
   return (
     <Card className="h-full">
         <ScrollArea className="h-[60vh] rounded-md" onMouseUp={handleMouseUp}>
             <CardContent className="p-6">
-                <p className="whitespace-pre-wrap font-body text-base leading-relaxed">
-                    {text}
-                </p>
+                <div className="font-body text-base leading-relaxed">
+                   {textLines.map((line, index) => (
+                      <p key={index} className="mb-1">{line || ' '}</p>
+                   ))}
+                </div>
             </CardContent>
         </ScrollArea>
     </Card>

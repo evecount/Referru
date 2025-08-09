@@ -15,9 +15,16 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const textContent = await page.getTextContent();
-    const pageText = textContent.items.map(item => ('str' in item ? item.str : '')).join(' ');
-    fullText += pageText + '\n\n';
+    // Use .map and .join('\n') to preserve line breaks from the original document
+    const pageText = textContent.items.map(item => ('str' in item ? item.str : '')).join('\n');
+    fullText += pageText + '\n\n'; // Add extra space between pages
   }
 
-  return fullText;
+  // Basic cleanup to handle some common PDF extraction artifacts
+  const cleanedText = fullText
+    .replace(/•/g, '\n•') // Put bullet points on new lines
+    .replace(/\s{3,}/g, '  ') // Reduce large gaps of whitespace
+    .replace(/^\s*\n/gm, ''); // Remove empty lines at the start of blocks
+
+  return cleanedText;
 }
