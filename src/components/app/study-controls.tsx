@@ -17,20 +17,24 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
 
   useEffect(() => {
     const synth = window.speechSynthesis;
-    const handleStateChange = () => {
-      if (!synth.speaking && speechState !== 'idle') {
-        setSpeechState('idle');
+    const utterance = new SpeechSynthesisUtterance(selectedText);
+
+    const handleEnd = () => {
+      setSpeechState('idle');
+    };
+
+    utterance.onend = handleEnd;
+    utterance.onerror = handleEnd;
+
+    // Cleanup function
+    return () => {
+      utterance.removeEventListener('end', handleEnd);
+      utterance.removeEventListener('error', handleEnd);
+      if (synth.speaking) {
+        synth.cancel();
       }
     };
-    
-    // Periodically check the speaking state to correctly transition to idle.
-    const interval = setInterval(handleStateChange, 250);
-
-    return () => {
-      synth.cancel();
-      clearInterval(interval);
-    };
-  }, [speechState]);
+  }, [selectedText]);
   
   const handlePlayPause = () => {
     const synth = window.speechSynthesis;
@@ -39,20 +43,17 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     if (speechState === 'speaking') {
       synth.pause();
       setSpeechState('paused');
-    } else {
-      if (speechState === 'paused') {
-        synth.resume();
-      } else {
-        // Cancel any previous utterance to avoid overlaps.
-        synth.cancel(); 
-        const utterance = new SpeechSynthesisUtterance(selectedText);
-        utterance.onstart = () => setSpeechState('speaking');
-        utterance.onpause = () => setSpeechState('paused');
-        utterance.onend = () => setSpeechState('idle');
-        utterance.onerror = () => setSpeechState('idle');
-        synth.speak(utterance);
-      }
+    } else if (speechState === 'paused') {
+      synth.resume();
       setSpeechState('speaking');
+    } else {
+      synth.cancel(); // Cancel any previous speech
+      const utterance = new SpeechSynthesisUtterance(selectedText);
+      utterance.onstart = () => setSpeechState('speaking');
+      utterance.onpause = () => setSpeechState('paused');
+      utterance.onend = () => setSpeechState('idle');
+      utterance.onerror = () => setSpeechState('idle');
+      synth.speak(utterance);
     }
   };
 
