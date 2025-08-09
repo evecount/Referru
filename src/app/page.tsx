@@ -91,18 +91,19 @@ export default function Home(): ReactElement {
     setSelectedText('');
   }
 
-  const handlePlay = useCallback(() => {
-    if (!selectedText) return;
+  const handlePlay = useCallback((text: string) => {
+    if (!text) return;
     const synth = window.speechSynthesis;
     if (synth.speaking) {
       synth.cancel();
     }
-    const utterance = new SpeechSynthesisUtterance(selectedText);
+    const utterance = new SpeechSynthesisUtterance(text);
     synth.speak(utterance);
-  }, [selectedText]);
+  }, []);
 
   if (!isClient) {
-      return null;
+    // Render a loading state or null on the server to prevent hydration mismatch
+    return null;
   }
 
   return (
