@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, type ReactElement, useRef } from 'react';
+import { useState, type ReactElement, useRef } from 'react';
 import { Play, BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,44 +14,36 @@ interface StudyControlsProps {
 }
 
 export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating }: StudyControlsProps): ReactElement {
-  const [timeLimit, setTimeLimit] = useState<number>(0);
+  const [timeLimit, setTimeLimit] = useState<string>("0");
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Cleanup timer and speech on component unmount
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-      // Also stop any speech that might be ongoing
-      if (window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
 
   const handlePlay = () => {
     const synth = window.speechSynthesis;
     if (!selectedText || !synth) return;
 
-    // Cancel any previous speech synthesis
+    // Stop any speech that is currently active
     if (synth.speaking) {
       synth.cancel();
-    }
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      return;
     }
     
+    // Create and speak the utterance
     const utterance = new SpeechSynthesisUtterance(selectedText);
     synth.speak(utterance);
 
     // Set a timeout to stop the speech if a time limit is selected
-    if (timeLimit > 0) {
+    const limit = parseInt(timeLimit, 10);
+    if (limit > 0) {
       timerRef.current = setTimeout(() => {
         if (synth.speaking) {
           synth.cancel();
         }
-      }, timeLimit * 60 * 1000);
+        timerRef.current = null;
+      }, limit * 60 * 1000);
     }
   };
   
@@ -70,7 +62,7 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
         <div className="flex w-full sm:w-auto items-center gap-2">
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-center text-muted-foreground">Time Limit</Label>
-             <Select onValueChange={(value) => setTimeLimit(Number(value))} defaultValue="0">
+             <Select onValueChange={setTimeLimit} defaultValue={timeLimit}>
               <SelectTrigger className="w-[120px]">
                 <SelectValue placeholder="Time limit" />
               </SelectTrigger>
