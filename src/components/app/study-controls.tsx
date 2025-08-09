@@ -20,43 +20,48 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
   const [timeLimit, setTimeLimit] = useState<number>(0);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  
-  // This effect manages the lifecycle of the speech utterance
-  // It only runs when the selected text changes.
+
   useEffect(() => {
+    // This effect runs only when selectedText changes.
+    // It's responsible for creating the utterance and cleaning up.
     const synth = window.speechSynthesis;
     if (!selectedText || !synth) {
+      setSpeechState('idle');
       return;
     }
-    
-    // Create a new utterance for the new text
+
     const utterance = new SpeechSynthesisUtterance(selectedText);
     utteranceRef.current = utterance;
-    
-    utterance.onboundary = (event) => onBoundary(event.charIndex);
-    
-    utterance.onend = () => {
+
+    const handleEnd = () => {
       setSpeechState('idle');
       onEnd();
       if (timerRef.current) clearTimeout(timerRef.current);
     };
 
+    const handleBoundary = (event: SpeechSynthesisEvent) => {
+      onBoundary(event.charIndex);
+    };
+    
+    utterance.onend = handleEnd;
+    utterance.onboundary = handleBoundary;
     utterance.onerror = (event) => {
       console.error('Speech synthesis error:', event.error);
-      setSpeechState('idle');
-      onEnd();
-       if (timerRef.current) clearTimeout(timerRef.current);
-    };
-    
-    // Cleanup function: this is crucial.
-    // It runs when the component unmounts OR when selectedText changes again.
-    return () => {
-      setSpeechState('idle');
-      onEnd();
-      synth.cancel(); // Stop any speech from the previous text
-      if (timerRef.current) clearTimeout(timerRef.current);
+      handleEnd(); // Also cleanup on error
     };
 
+    // When the text changes, we reset the speech state and cancel any ongoing speech.
+    setSpeechState('idle');
+    synth.cancel();
+
+    // Cleanup function: runs when the component unmounts or when selectedText changes again.
+    return () => {
+      utterance.onend = null;
+      utterance.onboundary = null;
+      utterance.onerror = null;
+      synth.cancel();
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, [selectedText, onBoundary, onEnd]);
 
 
@@ -71,12 +76,14 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       synth.resume();
       setSpeechState('speaking');
     } else { // 'idle'
+      // When starting fresh, speak the utterance.
       synth.speak(utteranceRef.current);
       setSpeechState('speaking');
 
       if (timeLimit > 0) {
+        if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(() => {
-          synth.cancel(); // This will trigger the 'onend' event
+          synth.cancel(); // This will trigger the 'onend' event listener.
         }, timeLimit * 60 * 1000);
       }
     }
