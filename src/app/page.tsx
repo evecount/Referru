@@ -34,6 +34,7 @@ export default function Home(): ReactElement {
   const [audioUrl, setAudioUrl] = useLocalStorage<string | null>('audioUrl', null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [playbackPosition, setPlaybackPosition] = useLocalStorage<number>('playbackPosition', 0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Study state
@@ -51,6 +52,7 @@ export default function Home(): ReactElement {
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
+    setPlaybackPosition(0);
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
@@ -65,13 +67,13 @@ export default function Home(): ReactElement {
     } finally {
       setIsLoadingText(false);
     }
-  }, [setBookText, setAudioUrl, toast]);
+  }, [setBookText, setAudioUrl, toast, setPlaybackPosition]);
   
   
   useEffect(() => {
     setIsClient(true);
     // Automatically load the pre-selected textbook if no text is currently loaded.
-    if (!bookText) {
+    if (!bookText && !isLoadingText) { // Make sure not to trigger while loading
         handlePdfLoad(PRELOADED_TEXTBOOK_PATH);
     }
   }, []);
@@ -86,9 +88,10 @@ export default function Home(): ReactElement {
     setAudioUrl(null);
     setIsPlaying(false);
     setPlaybackProgress(0);
+    setPlaybackPosition(0);
     setSelectedText('');
     setFlashcards(null);
-  }, [setBookText, setAudioUrl]);
+  }, [setBookText, setAudioUrl, setPlaybackPosition]);
 
   const handleSynthesizeAudio = useCallback(async () => {
     if (!bookText) return;
@@ -116,6 +119,13 @@ export default function Home(): ReactElement {
       handleSynthesizeAudio();
     }
   }, [bookText, audioUrl, isSynthesizing, isClient, handleSynthesizeAudio]);
+  
+  // Effect to restore playback position
+  useEffect(() => {
+    if(audioRef.current && audioUrl && playbackPosition > 0) {
+      audioRef.current.currentTime = playbackPosition;
+    }
+  }, [audioUrl, playbackPosition]);
 
   const handleSelectionChange = useCallback((text: string) => {
     setSelectedText(text);
@@ -156,12 +166,14 @@ export default function Home(): ReactElement {
     if (audioRef.current) {
       const progress = (audioRef.current.currentTime / audioRef.current.duration) * 100;
       setPlaybackProgress(progress);
+      setPlaybackPosition(audioRef.current.currentTime);
     }
   };
 
   const handleAudioEnded = () => {
     setIsPlaying(false);
     setPlaybackProgress(100);
+    setPlaybackPosition(0);
   };
   
   const handleSeek = (direction: 'forward' | 'backward') => {
@@ -266,7 +278,11 @@ export default function Home(): ReactElement {
                             src={audioUrl}
                             onTimeUpdate={handleTimeUpdate}
                             onEnded={handleAudioEnded}
-                            onLoadedMetadata={() => { /* रेडी तो प्ले */ }}
+                            onLoadedMetadata={() => { 
+                               if(audioRef.current && playbackPosition > 0) {
+                                  audioRef.current.currentTime = playbackPosition;
+                               }
+                            }}
                             onPlay={() => setIsPlaying(true)}
                             onPause={() => setIsPlaying(false)}
                             className="hidden"
