@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, type ReactElement, useRef, useCallback } from 'react';
+import { useState, useEffect, type ReactElement, useRef } from 'react';
 import { Play, Pause, BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -20,28 +20,25 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
   const [timeLimit, setTimeLimit] = useState<number>(0);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 
-  const cleanupSpeech = useCallback(() => {
-    const synth = window.speechSynthesis;
-    if (synth.speaking || synth.paused) {
-      synth.cancel();
-    }
-    if (utteranceRef.current) {
-        utteranceRef.current.onboundary = null;
-        utteranceRef.current.onend = null;
-        utteranceRef.current = null;
-    }
-    if(timerRef.current) {
+  useEffect(() => {
+    // This effect runs whenever the selected text changes.
+    // Its job is to cancel any ongoing speech from the *previous* selection.
+    return () => {
+      if (synth?.speaking || synth?.paused) {
+        synth.cancel();
+      }
+      if (timerRef.current) {
         clearTimeout(timerRef.current);
-        timerRef.current = null;
-    }
-    setSpeechState('idle');
-    onEnd();
-  }, [onEnd]);
+      }
+      setSpeechState('idle');
+    };
+  }, [selectedText, synth]);
+
 
   const handlePlayPause = () => {
-    const synth = window.speechSynthesis;
-    if (!selectedText) return;
+    if (!selectedText || !synth) return;
 
     if (speechState === 'speaking') {
       synth.pause();
@@ -50,54 +47,46 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       synth.resume();
       setSpeechState('speaking');
     } else { // 'idle'
-      // Cleanup any existing speech before starting a new one
-      cleanupSpeech();
-      
+      // Cancel any residual speech just in case
+      synth.cancel();
+      if (timerRef.current) clearTimeout(timerRef.current);
+
       const utterance = new SpeechSynthesisUtterance(selectedText);
       utteranceRef.current = utterance;
-      
-      utterance.onboundary = (event) => {
-        onBoundary(event.charIndex);
-      };
 
+      utterance.onboundary = (event) => onBoundary(event.charIndex);
+      
       utterance.onend = () => {
-        cleanupSpeech();
+        setSpeechState('idle');
+        onEnd();
+        if (timerRef.current) clearTimeout(timerRef.current);
       };
 
       utterance.onerror = (event) => {
         console.error('Speech synthesis error:', event.error);
-        cleanupSpeech();
+        setSpeechState('idle');
+        onEnd();
+        if (timerRef.current) clearTimeout(timerRef.current);
       };
-      
+
       synth.speak(utterance);
       setSpeechState('speaking');
 
       if (timeLimit > 0) {
         timerRef.current = setTimeout(() => {
-          if (utteranceRef.current === utterance) { // ensure we are cleaning up the correct utterance
-            cleanupSpeech();
-          }
+          synth.cancel(); // This will trigger the 'onend' event
         }, timeLimit * 60 * 1000);
       }
     }
   };
-
-  // Effect for cleaning up when the selected text changes or the component unmounts.
-  useEffect(() => {
-    // This will run when selectedText changes, stopping any ongoing speech.
-    return () => {
-      cleanupSpeech();
-    };
-  }, [selectedText, cleanupSpeech]);
-
-
+  
   return (
     <Card className="shadow-md">
       <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="w-full sm:w-auto">
             <Label htmlFor="selected-text-preview" className="font-headline text-sm">Selected Text</Label>
-            <div 
-              id="selected-text-preview" 
+            <div
+              id="selected-text-preview"
               className="mt-1 h-12 w-full overflow-y-auto rounded-md border bg-secondary px-3 py-2 text-sm text-muted-foreground"
             >
               {selectedText || "Highlight text below to start..."}
