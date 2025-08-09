@@ -20,25 +20,49 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
   const [timeLimit, setTimeLimit] = useState<number>(0);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-
+  
+  // This effect manages the lifecycle of the speech utterance
+  // It only runs when the selected text changes.
   useEffect(() => {
-    // This effect runs whenever the selected text changes.
-    // Its job is to cancel any ongoing speech from the *previous* selection.
-    return () => {
-      if (synth?.speaking || synth?.paused) {
-        synth.cancel();
-      }
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
+    const synth = window.speechSynthesis;
+    if (!selectedText || !synth) {
+      return;
+    }
+    
+    // Create a new utterance for the new text
+    const utterance = new SpeechSynthesisUtterance(selectedText);
+    utteranceRef.current = utterance;
+    
+    utterance.onboundary = (event) => onBoundary(event.charIndex);
+    
+    utterance.onend = () => {
       setSpeechState('idle');
+      onEnd();
+      if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [selectedText, synth]);
+
+    utterance.onerror = (event) => {
+      console.error('Speech synthesis error:', event.error);
+      setSpeechState('idle');
+      onEnd();
+       if (timerRef.current) clearTimeout(timerRef.current);
+    };
+    
+    // Cleanup function: this is crucial.
+    // It runs when the component unmounts OR when selectedText changes again.
+    return () => {
+      setSpeechState('idle');
+      onEnd();
+      synth.cancel(); // Stop any speech from the previous text
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+
+  }, [selectedText, onBoundary, onEnd]);
 
 
   const handlePlayPause = () => {
-    if (!selectedText || !synth) return;
+    const synth = window.speechSynthesis;
+    if (!utteranceRef.current || !synth) return;
 
     if (speechState === 'speaking') {
       synth.pause();
@@ -47,29 +71,7 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       synth.resume();
       setSpeechState('speaking');
     } else { // 'idle'
-      // Cancel any residual speech just in case
-      synth.cancel();
-      if (timerRef.current) clearTimeout(timerRef.current);
-
-      const utterance = new SpeechSynthesisUtterance(selectedText);
-      utteranceRef.current = utterance;
-
-      utterance.onboundary = (event) => onBoundary(event.charIndex);
-      
-      utterance.onend = () => {
-        setSpeechState('idle');
-        onEnd();
-        if (timerRef.current) clearTimeout(timerRef.current);
-      };
-
-      utterance.onerror = (event) => {
-        console.error('Speech synthesis error:', event.error);
-        setSpeechState('idle');
-        onEnd();
-        if (timerRef.current) clearTimeout(timerRef.current);
-      };
-
-      synth.speak(utterance);
+      synth.speak(utteranceRef.current);
       setSpeechState('speaking');
 
       if (timeLimit > 0) {
