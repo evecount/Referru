@@ -4,7 +4,6 @@
 import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
 import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward } from 'lucide-react';
 import { Header } from '@/components/app/header';
-import { PdfLoader } from '@/components/app/pdf-loader';
 import { useToast } from '@/hooks/use-toast';
 import { extractTextFromPDF } from '@/lib/pdf-parser';
 import { useLocalStorage } from '@/hooks/use-local-storage';
@@ -14,6 +13,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { generateFlashcards, type GenerateFlashcardsOutput } from '@/ai/flows/flashcard-flow';
+import { summarizeText, type SummarizeTextOutput } from '@/ai/flows/summarize-text-flow';
 import { TextViewer } from '@/components/app/text-viewer';
 import { StudyControls } from '@/components/app/study-controls';
 import { FlashcardViewer } from '@/components/app/flashcard-viewer';
@@ -31,15 +31,18 @@ export default function Home(): ReactElement {
 
   // Audio state
   const [isSynthesizing, setIsSynthesizing] = useState(false);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useLocalStorage<string | null>('audioUrl', null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [lastPlaybackTime, setLastPlaybackTime] = useLocalStorage<number>('lastPlaybackTime', 0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Study state
   const [selectedText, setSelectedText] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [flashcards, setFlashcards] = useState<GenerateFlashcardsOutput | null>(null);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summary, setSummary] = useState<SummarizeTextOutput | null>(null);
 
   const { toast } = useToast();
 
@@ -50,6 +53,7 @@ export default function Home(): ReactElement {
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
+    setSummary(null);
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
@@ -64,16 +68,26 @@ export default function Home(): ReactElement {
     } finally {
       setIsLoadingText(false);
     }
-  }, [setBookText, toast]);
+  }, [setBookText, setAudioUrl, toast]);
   
   
   useEffect(() => {
     setIsClient(true);
-    // Automatically load the pre-selected textbook if no text is currently loaded.
-    if (isClient && !bookText && !isLoadingText) { // Make sure not to trigger while loading
+    if (isClient && !bookText && !isLoadingText) { 
         handlePdfLoad(PRELOADED_TEXTBOOK_PATH);
     }
   }, [isClient, bookText, isLoadingText, handlePdfLoad]);
+
+  // Effect to seek to the last playback time when audio is ready
+  useEffect(() => {
+    if (audioUrl && audioRef.current) {
+        audioRef.current.oncanplay = () => {
+            if (lastPlaybackTime > 0 && audioRef.current) {
+                audioRef.current.currentTime = lastPlaybackTime;
+            }
+        };
+    }
+  }, [audioUrl, lastPlaybackTime]);
 
 
   const handleClearBook = useCallback(() => {
@@ -85,17 +99,20 @@ export default function Home(): ReactElement {
     setAudioUrl(null);
     setIsPlaying(false);
     setPlaybackProgress(0);
+    setLastPlaybackTime(0);
     setSelectedText('');
     setFlashcards(null);
-    // Clear from local storage
+    setSummary(null);
     window.localStorage.removeItem('bookText');
-  }, [setBookText]);
+    window.localStorage.removeItem('audioUrl');
+    window.localStorage.removeItem('lastPlaybackTime');
+  }, [setBookText, setAudioUrl, setLastPlaybackTime]);
 
   const handleSynthesizeAudio = useCallback(async () => {
     if (!selectedText) return;
     setIsSynthesizing(true);
     setError('');
-    setAudioUrl(null); // Clear previous audio
+    setAudioUrl(null); 
     try {
       const { media } = await textToSpeech(selectedText);
       setAudioUrl(media);
@@ -110,7 +127,7 @@ export default function Home(): ReactElement {
     } finally {
       setIsSynthesizing(false);
     }
-  }, [selectedText, toast]);
+  }, [selectedText, toast, setAudioUrl]);
 
   // Effect to auto-play synthesized audio
   useEffect(() => {
@@ -144,6 +161,36 @@ export default function Home(): ReactElement {
     }
   }, [selectedText, toast]);
 
+  const handleGenerateSummary = useCallback(async () => {
+      setIsSummarizing(true);
+      setSummary(null);
+      setError('');
+      try {
+        // Simple logic to find Chapter 1 text
+        const chapter1Start = bookText.indexOf('Chapter 1');
+        const chapter2Start = bookText.indexOf('Chapter 2');
+        if (chapter1Start === -1) {
+            throw new Error("Could not find the start of Chapter 1.");
+        }
+        const chapter1Text = chapter2Start !== -1 
+            ? bookText.substring(chapter1Start, chapter2Start)
+            : bookText.substring(chapter1Start);
+
+        const generatedSummary = await summarizeText({ text: chapter1Text });
+        setSummary(generatedSummary);
+      } catch (err) {
+          const message = err instanceof Error ? err.message : 'An unknown error occurred.';
+          setError(`Failed to generate summary: ${message}`);
+          toast({
+            variant: 'destructive',
+            title: 'Summary Generation Error',
+            description: `Could not generate summary. ${message}`,
+          });
+      } finally {
+          setIsSummarizing(false);
+      }
+  }, [bookText, toast]);
+
   const handlePlayPause = useCallback(() => {
     if (!audioRef.current) return;
     if (isPlaying) {
@@ -158,6 +205,7 @@ export default function Home(): ReactElement {
     if (audioRef.current) {
       const progress = (audioRef.current.currentTime / audioRef.current.duration) * 100;
       setPlaybackProgress(progress);
+      setLastPlaybackTime(audioRef.current.currentTime);
     }
   };
 
@@ -222,9 +270,25 @@ export default function Home(): ReactElement {
                   selectedText={selectedText}
                   onGenerateFlashcards={handleGenerateFlashcards}
                   onSynthesizeAudio={handleSynthesizeAudio}
+                  onGenerateSummary={handleGenerateSummary}
                   isGenerating={isGenerating}
                   isSynthesizing={isSynthesizing}
+                  isSummarizing={isSummarizing}
                 />
+                 {isSummarizing && (
+                    <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
+                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        <p className="font-headline text-lg">Generating summary...</p>
+                    </div>
+                 )}
+                 {summary && (
+                    <Card>
+                        <CardContent className="p-6">
+                           <h3 className="font-headline text-lg mb-2 text-primary">Chapter 1 Summary</h3>
+                           <p className="font-body text-base leading-relaxed">{summary.summary}</p>
+                        </CardContent>
+                    </Card>
+                 )}
                  {flashcards && flashcards.flashcards.length > 0 && (
                   <FlashcardViewer flashcards={flashcards.flashcards} />
                 )}
