@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, type ReactElement, useRef } from 'react';
-import { Play, Pause, BrainCircuit, Loader2 } from 'lucide-react';
+import { Play, BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -11,81 +11,45 @@ interface StudyControlsProps {
   selectedText: string;
   onGenerateFlashcards: () => void;
   isGenerating: boolean;
-  onBoundary: (charIndex: number) => void;
-  onEnd: () => void;
 }
 
-export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating, onBoundary, onEnd }: StudyControlsProps): ReactElement {
-  const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
+export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating }: StudyControlsProps): ReactElement {
   const [timeLimit, setTimeLimit] = useState<number>(0);
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Cleanup timer on component unmount
   useEffect(() => {
-    // This effect runs only when selectedText changes.
-    // It's responsible for creating the utterance and cleaning up.
-    const synth = window.speechSynthesis;
-    if (!selectedText || !synth) {
-      setSpeechState('idle');
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(selectedText);
-    utteranceRef.current = utterance;
-
-    const handleEnd = () => {
-      setSpeechState('idle');
-      onEnd();
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-
-    const handleBoundary = (event: SpeechSynthesisEvent) => {
-      onBoundary(event.charIndex);
-    };
-    
-    utterance.onend = handleEnd;
-    utterance.onboundary = handleBoundary;
-    utterance.onerror = (event) => {
-      console.error('Speech synthesis error:', event.error);
-      handleEnd(); // Also cleanup on error
-    };
-
-    // When the text changes, we reset the speech state and cancel any ongoing speech.
-    setSpeechState('idle');
-    synth.cancel();
-
-    // Cleanup function: runs when the component unmounts or when selectedText changes again.
     return () => {
-      utterance.onend = null;
-      utterance.onboundary = null;
-      utterance.onerror = null;
-      synth.cancel();
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [selectedText, onBoundary, onEnd]);
-
-
-  const handlePlayPause = () => {
-    const synth = window.speechSynthesis;
-    if (!utteranceRef.current || !synth) return;
-
-    if (speechState === 'speaking') {
-      synth.pause();
-      setSpeechState('paused');
-    } else if (speechState === 'paused') {
-      synth.resume();
-      setSpeechState('speaking');
-    } else { // 'idle'
-      // When starting fresh, speak the utterance.
-      synth.speak(utteranceRef.current);
-      setSpeechState('speaking');
-
-      if (timeLimit > 0) {
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-          synth.cancel(); // This will trigger the 'onend' event listener.
-        }, timeLimit * 60 * 1000);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
       }
+      // Also stop any speech that might be ongoing
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const handlePlay = () => {
+    const synth = window.speechSynthesis;
+    if (!selectedText || !synth) return;
+
+    // Cancel any previous speech
+    if (synth.speaking) {
+      synth.cancel();
+    }
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    
+    const utterance = new SpeechSynthesisUtterance(selectedText);
+    synth.speak(utterance);
+
+    // Set a timeout to stop the speech if a time limit is selected
+    if (timeLimit > 0) {
+      timerRef.current = setTimeout(() => {
+        synth.cancel();
+      }, timeLimit * 60 * 1000);
     }
   };
   
@@ -119,12 +83,12 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
           <Button
             variant="outline"
             size="lg"
-            onClick={handlePlayPause}
+            onClick={handlePlay}
             disabled={!selectedText}
-            aria-label={speechState === 'speaking' ? 'Pause' : 'Play'}
+            aria-label={'Play'}
             className="self-end"
           >
-            {speechState === 'speaking' ? <Pause /> : <Play />}
+            <Play />
           </Button>
           <Button onClick={onGenerateFlashcards} disabled={isGenerating || !selectedText} size="lg" className="self-end">
             {isGenerating ? (

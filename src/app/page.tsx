@@ -21,7 +21,6 @@ export default function Home(): ReactElement {
   const [isLoadingFlashcards, setIsLoadingFlashcards] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [flashcards, setFlashcards] = useLocalStorage<FlashcardType[]>('flashcards', []);
-  const [speechBoundary, setSpeechBoundary] = useState<number>(0);
 
   const { toast } = useToast();
 
@@ -75,8 +74,6 @@ export default function Home(): ReactElement {
   
   const handleSelectionChange = (selection: string) => {
     setSelectedText(selection);
-    // Reset speech boundary when a new selection is made
-    setSpeechBoundary(0);
   }
 
   return (
@@ -110,13 +107,10 @@ export default function Home(): ReactElement {
               selectedText={selectedText}
               onGenerateFlashcards={handleGenerateFlashcards}
               isGenerating={isLoadingFlashcards}
-              onBoundary={setSpeechBoundary}
-              onEnd={() => setSpeechBoundary(0)}
             />
             <TextViewer 
               text={text} 
               onSelectionChange={handleSelectionChange} 
-              speechBoundary={speechBoundary > 0 ? speechBoundary : undefined}
               highlightedText={selectedText}
             />
           </div>

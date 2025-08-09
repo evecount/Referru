@@ -8,19 +8,15 @@ interface TextViewerProps {
   text: string;
   onSelectionChange: (selectedText: string) => void;
   highlightedText: string;
-  speechBoundary?: number;
 }
 
-export function TextViewer({ text, onSelectionChange, highlightedText, speechBoundary }: TextViewerProps): ReactElement {
+export function TextViewer({ text, onSelectionChange, highlightedText }: TextViewerProps): ReactElement {
   const textRef = useRef<HTMLDivElement>(null);
 
   const handleSelection = (): void => {
-    // We only update the selection if we are not in speech-highlighting mode
-    if (!speechBoundary) {
-        const selection = window.getSelection();
-        if (selection) {
-          onSelectionChange(selection.toString().trim());
-        }
+    const selection = window.getSelection();
+    if (selection) {
+      onSelectionChange(selection.toString().trim());
     }
   };
 
@@ -37,33 +33,14 @@ export function TextViewer({ text, onSelectionChange, highlightedText, speechBou
     const preMatch = text.substring(0, startIndex);
     const postMatch = text.substring(startIndex + highlightedText.length);
     
-    if (speechBoundary === undefined) {
-       return (
-        <>
-          {preMatch}
-          <mark className="bg-accent/50 selection:bg-accent/70">{highlightedText}</mark>
-          {postMatch}
-        </>
-      );
-    }
-    
-    // Find the end of the last word within the boundary
-    const textToHighlight = highlightedText.substring(0, speechBoundary);
-    const lastSpace = textToHighlight.lastIndexOf(' ');
-    const boundary = lastSpace > -1 ? lastSpace : speechBoundary;
-
-    const spokenPart = highlightedText.substring(0, boundary);
-    const unspokenPart = highlightedText.substring(boundary);
-
     return (
       <>
         {preMatch}
-        <mark className="bg-primary/50 selection:bg-accent/70 text-primary-foreground/90">{spokenPart}</mark>
-        <mark className="bg-accent/50 selection:bg-accent/70">{unspokenPart}</mark>
+        <mark className="bg-accent/50 selection:bg-accent/70">{highlightedText}</mark>
         {postMatch}
       </>
     );
-  }, [text, highlightedText, speechBoundary]);
+  }, [text, highlightedText]);
 
 
   return (
