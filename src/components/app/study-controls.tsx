@@ -5,6 +5,7 @@ import { Play, Pause, BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface StudyControlsProps {
   selectedText: string;
@@ -15,51 +16,51 @@ interface StudyControlsProps {
 export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating }: StudyControlsProps): ReactElement {
   const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [timeLimit, setTimeLimit] = useState<number>(0); // in minutes, 0 for no limit
+
+  const cleanupSpeech = () => {
+    const synth = window.speechSynthesis;
+    if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+    }
+    if (utteranceRef.current) {
+      utteranceRef.current.onstart = null;
+      utteranceRef.current.onpause = null;
+      utteranceRef.current.onresume = null;
+      utteranceRef.current.onend = null;
+      utteranceRef.current.onerror = null;
+    }
+    synth.cancel();
+    setSpeechState('idle');
+  };
 
   useEffect(() => {
     const synth = window.speechSynthesis;
-    
-    const handleStateChange = () => {
-      if (synth.speaking) {
-        if (synth.paused) {
-          setSpeechState('paused');
-        } else {
-          setSpeechState('speaking');
+
+    const onUtteranceEnd = () => {
+        if (timerRef.current) {
+            clearTimeout(timerRef.current);
+            timerRef.current = null;
         }
-      } else {
         setSpeechState('idle');
-      }
     };
-    
-    // Set up utterance when selectedText changes
+
     if (selectedText) {
       const utterance = new SpeechSynthesisUtterance(selectedText);
       utterance.onstart = () => setSpeechState('speaking');
       utterance.onpause = () => setSpeechState('paused');
       utterance.onresume = () => setSpeechState('speaking');
-      utterance.onend = () => setSpeechState('idle');
-      utterance.onerror = () => setSpeechState('idle');
+      utterance.onend = onUtteranceEnd;
+      utterance.onerror = onUtteranceEnd;
       utteranceRef.current = utterance;
     } else {
       utteranceRef.current = null;
+      cleanupSpeech();
     }
 
-    // Listen to general changes in the synthesis state
-    synth.addEventListener('voiceschanged', handleStateChange);
-
-    // Cleanup function
-    return () => {
-      synth.cancel();
-      setSpeechState('idle');
-      synth.removeEventListener('voiceschanged', handleStateChange);
-      if (utteranceRef.current) {
-        utteranceRef.current.onstart = null;
-        utteranceRef.current.onpause = null;
-        utteranceRef.current.onresume = null;
-        utteranceRef.current.onend = null;
-        utteranceRef.current.onerror = null;
-      }
-    };
+    return cleanupSpeech;
   }, [selectedText]);
   
   const handlePlayPause = () => {
@@ -68,13 +69,25 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
 
     if (speechState === 'speaking') {
       synth.pause();
-      setSpeechState('paused');
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
     } else if (speechState === 'paused') {
       synth.resume();
-      setSpeechState('speaking');
+       if (timeLimit > 0) {
+        timerRef.current = setTimeout(() => {
+            synth.cancel();
+        }, timeLimit * 60 * 1000); // convert minutes to ms
+      }
     } else { // 'idle'
       synth.cancel(); // Cancel any previous speech
       synth.speak(utteranceRef.current);
+      if (timeLimit > 0) {
+        timerRef.current = setTimeout(() => {
+            synth.cancel();
+        }, timeLimit * 60 * 1000); // convert minutes to ms
+      }
     }
   };
 
@@ -90,18 +103,32 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
               {selectedText || "Highlight text below to start..."}
             </div>
         </div>
-        <div className="flex w-full sm:w-auto gap-2">
+        <div className="flex w-full sm:w-auto items-center gap-2">
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-center text-muted-foreground">Time Limit</Label>
+             <Select onValueChange={(value) => setTimeLimit(Number(value))} defaultValue="0">
+              <SelectTrigger className="w-[120px]">
+                <SelectValue placeholder="Time limit" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">None</SelectItem>
+                <SelectItem value="5">5 minutes</SelectItem>
+                <SelectItem value="10">10 minutes</SelectItem>
+                <SelectItem value="15">15 minutes</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <Button
             variant="outline"
             size="lg"
             onClick={handlePlayPause}
             disabled={!selectedText}
             aria-label={speechState === 'speaking' ? 'Pause' : 'Play'}
-            className="w-1/2 sm:w-auto"
+            className="self-end"
           >
             {speechState === 'speaking' ? <Pause /> : <Play />}
           </Button>
-          <Button onClick={onGenerateFlashcards} disabled={isGenerating || !selectedText} size="lg" className="w-1/2 sm:w-auto">
+          <Button onClick={onGenerateFlashcards} disabled={isGenerating || !selectedText} size="lg" className="self-end">
             {isGenerating ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
