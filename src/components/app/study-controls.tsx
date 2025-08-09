@@ -1,8 +1,8 @@
 
 'use client';
 
-import { type ReactElement, useRef } from 'react';
-import { Play, BrainCircuit, Loader2 } from 'lucide-react';
+import { type ReactElement, useRef, useEffect, useState } from 'react';
+import { Play, BrainCircuit, Loader2, Pause } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -16,30 +16,77 @@ interface StudyControlsProps {
 
 export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating, onPlay }: StudyControlsProps): ReactElement {
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
 
-  const handlePlay = () => {
+  useEffect(() => {
     const synth = window.speechSynthesis;
-    if (!selectedText || !synth) return;
-
-    if (synth.speaking) {
-      synth.cancel();
-      return;
+    // Stop speaking if text selection is cleared
+    if (!selectedText && synth.speaking) {
+        synth.cancel();
     }
+  }, [selectedText]);
+
+  useEffect(() => {
+    const synth = window.speechSynthesis;
     
-    const utterance = new SpeechSynthesisUtterance(selectedText);
-    utteranceRef.current = utterance;
+    const handleEnd = () => {
+      setIsPlaying(false);
+      onPlay(''); // Clear highlight when done
+    };
     
-    utterance.onstart = () => {
-        onPlay(selectedText);
+    // Function to handle voices changing
+    const populateVoices = () => {
+        // Voices might not be loaded initially.
+        if (utteranceRef.current) {
+            const voices = synth.getVoices();
+            // You could add logic here to select a specific voice if desired
+            utteranceRef.current.voice = voices[0] || null;
+        }
     };
 
-    utterance.onend = () => {
-        onPlay(''); // Clear highlight when done
-    };
+    synth.addEventListener('voiceschanged', populateVoices);
     
-    synth.speak(utterance);
+    // Set up a new utterance when the selected text changes.
+    if (selectedText) {
+      const newUtterance = new SpeechSynthesisUtterance(selectedText);
+      newUtterance.onend = handleEnd;
+      utteranceRef.current = newUtterance;
+      populateVoices(); // Try to set voice immediately
+    } else {
+      utteranceRef.current = null;
+    }
+
+    // Cleanup: remove listeners and cancel speech when the component unmounts
+    return () => {
+      synth.removeEventListener('voiceschanged', populateVoices);
+      if (synth.speaking) {
+        synth.cancel();
+      }
+    };
+  }, [selectedText, onPlay]);
+
+  const handlePlayPause = () => {
+    const synth = window.speechSynthesis;
+    if (!selectedText || !utteranceRef.current) return;
+    
+    if (synth.speaking) {
+        // If speaking, either pause or stop completely
+        if(isPlaying) {
+             synth.pause();
+             setIsPlaying(false);
+        } else {
+             // This case handles resuming from a paused state
+             synth.resume();
+             setIsPlaying(true);
+        }
+    } else {
+      // If not speaking, start
+      onPlay(selectedText);
+      synth.speak(utteranceRef.current);
+      setIsPlaying(true);
+    }
   };
-  
+
   return (
     <Card className="shadow-md flex-grow">
       <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -56,11 +103,11 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
           <Button
             variant="outline"
             size="lg"
-            onClick={handlePlay}
+            onClick={handlePlayPause}
             disabled={!selectedText}
-            aria-label={'Play'}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
           >
-            <Play />
+            {isPlaying ? <Pause /> : <Play />}
           </Button>
           <Button onClick={onGenerateFlashcards} disabled={isGenerating || !selectedText} size="lg">
             {isGenerating ? (

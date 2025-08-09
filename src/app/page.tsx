@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, useCallback } from 'react';
 import { Loader2, AlertCircle, BookPlus } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { PdfLoader } from '@/components/app/pdf-loader';
@@ -23,8 +23,6 @@ export default function Home(): ReactElement {
   const [isLoadingFlashcards, setIsLoadingFlashcards] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [flashcards, setFlashcards] = useLocalStorage<FlashcardType[]>('flashcards', []);
-  const [activeHighlight, setActiveHighlight] = useState<string>('');
-
 
   const { toast } = useToast();
 
@@ -32,6 +30,7 @@ export default function Home(): ReactElement {
     setIsLoadingText(true);
     setError('');
     setBookText('');
+    setSelectedText('');
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
@@ -76,17 +75,19 @@ export default function Home(): ReactElement {
     setIsLoadingFlashcards(false);
   };
   
-  const handleSelectionChange = (selection: string) => {
+  const handleSelectionChange = useCallback((selection: string) => {
     setSelectedText(selection);
-    setActiveHighlight(selection);
-  }
+  }, []);
   
   const handleClearBook = () => {
     setBookText('');
     setFlashcards([]);
     setSelectedText('');
-    setActiveHighlight('');
   }
+
+  // An empty onPlay function to satisfy the prop requirement, as the highlight is now driven by selectedText.
+  const handlePlay = useCallback(() => {}, []);
+
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
@@ -120,7 +121,7 @@ export default function Home(): ReactElement {
                 selectedText={selectedText}
                 onGenerateFlashcards={handleGenerateFlashcards}
                 isGenerating={isLoadingFlashcards}
-                onPlay={(text) => setActiveHighlight(text)}
+                onPlay={handlePlay}
               />
                <Button variant="outline" onClick={handleClearBook} className="mt-6">
                 <BookPlus className="mr-2" /> Load New Textbook
@@ -128,7 +129,7 @@ export default function Home(): ReactElement {
             </div>
             <TextViewer 
               text={bookText} 
-              highlightText={activeHighlight}
+              highlightText={selectedText}
               onSelectionChange={handleSelectionChange}
             />
           </div>
