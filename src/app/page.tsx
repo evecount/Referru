@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
-import { Loader2, AlertCircle, BookOpen, Play, Pause, BrainCircuit } from 'lucide-react';
+import { Loader2, AlertCircle, BookOpen, Play, Pause, BrainCircuit, RotateCcw } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { useToast } from '@/hooks/use-toast';
 import { extractTextFromPDF } from '@/lib/pdf-parser';
@@ -11,7 +11,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { generateStudySession, type StudySessionOutput } from '@/ai/flows/study-session-flow';
-import type { FlashcardType } from '@/types';
 import { FlashcardViewer } from '@/components/app/flashcard-viewer';
 
 const PRELOADED_TEXTBOOK_PATH = '/home/user/studio/docs/quantum-computation-and-quantum-information-nielsen-chuang (2).pdf';
@@ -125,13 +124,13 @@ export default function Home(): ReactElement {
     }
     setIsPlaying(!isPlaying);
   }, [isPlaying]);
-
+  
   const handleStop = () => {
      if (audioRef.current) {
       audioRef.current.pause();
+      audioRef.current.currentTime = 0;
       setIsPlaying(false);
     }
-    // The flashcards are already generated, stopping just pauses audio.
   }
 
   const handleNextSection = () => {
