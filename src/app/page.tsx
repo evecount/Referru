@@ -59,6 +59,11 @@ export default function Home(): ReactElement {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   
+  // Set isClient to true only on the client-side
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
   // Close static sidebar on mobile
   useEffect(() => {
     if (isMobile) {
@@ -67,22 +72,29 @@ export default function Home(): ReactElement {
   }, [isMobile]);
 
   const handlePdfLoad = useCallback(async (source: File | string): Promise<void> => {
+    if (isLoadingText) return;
     setIsLoadingText(true);
     setError('');
     setLoadingStatus('Reading your textbook...');
-    // We keep the old text until the new one is loaded to avoid flicker
+    
+    // Clear previous state, but keep text for better UX
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
     setSummary(null);
     setTableOfContents(null);
+
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
       
       setLoadingStatus('Extracting Table of Contents...');
-      const tocResult = await extractTableOfContents({ text: extractedText.substring(0, 20000) }); // Use first N chars for ToC
-      setTableOfContents(tocResult.tableOfContents);
+      const tocResult = await extractTableOfContents({ text: extractedText.substring(0, 20000) });
+      if (tocResult && tocResult.tableOfContents) {
+        setTableOfContents(tocResult.tableOfContents);
+      } else {
+        throw new Error('AI failed to extract a valid table of contents.');
+      }
 
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'An unknown error occurred.';
@@ -96,11 +108,10 @@ export default function Home(): ReactElement {
       setIsLoadingText(false);
       setLoadingStatus('');
     }
-  }, [setBookText, setAudioUrl, toast, setTableOfContents]);
+  }, [setBookText, setAudioUrl, toast, setTableOfContents, isLoadingText]);
   
-  
+  // Effect to load the preloaded textbook if no book is currently loaded
   useEffect(() => {
-    setIsClient(true);
     if (isClient && !bookText && !isLoadingText) { 
         handlePdfLoad(PRELOADED_TEXTBOOK_PATH);
     }
@@ -434,3 +445,5 @@ export default function Home(): ReactElement {
     </div>
   );
 }
+
+    
