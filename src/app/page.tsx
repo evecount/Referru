@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, type ReactElement, useCallback } from 'react';
+import { useState, type ReactElement, useCallback, useEffect } from 'react';
 import { Loader2, AlertCircle, BookPlus } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { PdfLoader } from '@/components/app/pdf-loader';
@@ -23,6 +23,12 @@ export default function Home(): ReactElement {
   const [isLoadingFlashcards, setIsLoadingFlashcards] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [flashcards, setFlashcards] = useLocalStorage<FlashcardType[]>('flashcards', []);
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
 
   const { toast } = useToast();
 
@@ -85,9 +91,19 @@ export default function Home(): ReactElement {
     setSelectedText('');
   }
 
-  // An empty onPlay function to satisfy the prop requirement, as the highlight is now driven by selectedText.
-  const handlePlay = useCallback(() => {}, []);
+  const handlePlay = useCallback(() => {
+    if (!selectedText) return;
+    const synth = window.speechSynthesis;
+    if (synth.speaking) {
+      synth.cancel();
+    }
+    const utterance = new SpeechSynthesisUtterance(selectedText);
+    synth.speak(utterance);
+  }, [selectedText]);
 
+  if (!isClient) {
+      return null;
+  }
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">

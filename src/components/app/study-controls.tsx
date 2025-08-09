@@ -15,74 +15,32 @@ interface StudyControlsProps {
 }
 
 export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating, onPlay }: StudyControlsProps): ReactElement {
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-
+  
   useEffect(() => {
     const synth = window.speechSynthesis;
-    // Stop speaking if text selection is cleared
-    if (!selectedText && synth.speaking) {
-        synth.cancel();
-    }
-  }, [selectedText]);
+    const onEnd = () => setIsPlaying(false);
+    
+    synth.addEventListener('end', onEnd);
 
-  useEffect(() => {
-    const synth = window.speechSynthesis;
-    
-    const handleEnd = () => {
-      setIsPlaying(false);
-      onPlay(''); // Clear highlight when done
-    };
-    
-    // Function to handle voices changing
-    const populateVoices = () => {
-        // Voices might not be loaded initially.
-        if (utteranceRef.current) {
-            const voices = synth.getVoices();
-            // You could add logic here to select a specific voice if desired
-            utteranceRef.current.voice = voices[0] || null;
-        }
-    };
-
-    synth.addEventListener('voiceschanged', populateVoices);
-    
-    // Set up a new utterance when the selected text changes.
-    if (selectedText) {
-      const newUtterance = new SpeechSynthesisUtterance(selectedText);
-      newUtterance.onend = handleEnd;
-      utteranceRef.current = newUtterance;
-      populateVoices(); // Try to set voice immediately
-    } else {
-      utteranceRef.current = null;
+    if (isPlaying && !synth.speaking && selectedText) {
+      const utterance = new SpeechSynthesisUtterance(selectedText);
+      utterance.onend = onEnd;
+      synth.speak(utterance);
     }
 
-    // Cleanup: remove listeners and cancel speech when the component unmounts
     return () => {
-      synth.removeEventListener('voiceschanged', populateVoices);
-      if (synth.speaking) {
-        synth.cancel();
-      }
-    };
-  }, [selectedText, onPlay]);
+      synth.removeEventListener('end', onEnd);
+      synth.cancel();
+    }
+  }, [isPlaying, selectedText]);
 
   const handlePlayPause = () => {
     const synth = window.speechSynthesis;
-    if (!selectedText || !utteranceRef.current) return;
-    
     if (synth.speaking) {
-        // If speaking, either pause or stop completely
-        if(isPlaying) {
-             synth.pause();
-             setIsPlaying(false);
-        } else {
-             // This case handles resuming from a paused state
-             synth.resume();
-             setIsPlaying(true);
-        }
-    } else {
-      // If not speaking, start
-      onPlay(selectedText);
-      synth.speak(utteranceRef.current);
+      synth.cancel();
+      setIsPlaying(false);
+    } else if(selectedText) {
       setIsPlaying(true);
     }
   };
