@@ -13,6 +13,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
+import { generateFlashcards, type GenerateFlashcardsOutput } from '@/ai/flows/flashcard-flow';
+import { TextViewer } from '@/components/app/text-viewer';
+import { StudyControls } from '@/components/app/study-controls';
+import { FlashcardViewer } from '@/components/app/flashcard-viewer';
 
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
@@ -27,6 +31,11 @@ export default function Home(): ReactElement {
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  // Study state
+  const [selectedText, setSelectedText] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [flashcards, setFlashcards] = useState<GenerateFlashcardsOutput | null>(null);
+
   useEffect(() => {
     setIsClient(true);
   }, []);
@@ -37,7 +46,9 @@ export default function Home(): ReactElement {
     setIsLoadingText(true);
     setError('');
     setBookText('');
-    setAudioUrl(null); // Clear previous audio
+    setAudioUrl(null);
+    setFlashcards(null);
+    setSelectedText('');
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
@@ -63,6 +74,8 @@ export default function Home(): ReactElement {
     setAudioUrl(null);
     setIsPlaying(false);
     setPlaybackProgress(0);
+    setSelectedText('');
+    setFlashcards(null);
   }, [setBookText, setAudioUrl]);
 
   const handleSynthesizeAudio = useCallback(async () => {
@@ -85,13 +98,36 @@ export default function Home(): ReactElement {
     }
   }, [bookText, setAudioUrl, toast]);
 
-  // Effect to synthesize audio when bookText is available and audioUrl is not
   useEffect(() => {
     if (bookText && !audioUrl && !isSynthesizing && isClient) {
       handleSynthesizeAudio();
     }
   }, [bookText, audioUrl, isSynthesizing, isClient, handleSynthesizeAudio]);
 
+  const handleSelectionChange = useCallback((text: string) => {
+    setSelectedText(text);
+  }, []);
+
+  const handleGenerateFlashcards = useCallback(async () => {
+    if (!selectedText) return;
+    setIsGenerating(true);
+    setFlashcards(null);
+    setError('');
+    try {
+      const generatedContent = await generateFlashcards({ text: selectedText });
+      setFlashcards(generatedContent);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'An unknown error occurred.';
+      setError(`Failed to generate content: ${message}`);
+      toast({
+        variant: 'destructive',
+        title: 'Generation Error',
+        description: `Could not generate flashcards. ${message}`,
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  }, [selectedText, toast]);
 
   const handlePlayPause = useCallback(() => {
     if (!audioRef.current) return;
@@ -123,13 +159,13 @@ export default function Home(): ReactElement {
   }
 
   if (!isClient) {
-    return null; // Render nothing on the server to prevent hydration issues
+    return null;
   }
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
-      <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-4xl flex flex-col items-center gap-12">
+      <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-7xl flex flex-col items-center gap-8">
         {!bookText && !isLoadingText && !error && (
           <div className="w-full pt-16 flex justify-center">
             <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoadingText} />
@@ -154,42 +190,69 @@ export default function Home(): ReactElement {
           </Alert>
         )}
 
-        {bookText && !isSynthesizing && audioUrl && (
-          <div className="w-full flex flex-col gap-8 items-center">
-            <Card className="w-full max-w-2xl shadow-lg">
-                <CardContent className="p-6 flex flex-col items-center gap-4">
-                    <p className="font-headline text-2xl text-primary">Listen to Your Textbook</p>
-                    <audio
-                        ref={audioRef}
-                        src={audioUrl}
-                        onTimeUpdate={handleTimeUpdate}
-                        onEnded={handleAudioEnded}
-                        onLoadedMetadata={() => {
-                          // Ready to play
-                        }}
-                        onPlay={() => setIsPlaying(true)}
-                        onPause={() => setIsPlaying(false)}
-                        className="hidden"
-                    />
-                    <div className="w-full flex items-center justify-center gap-4">
-                        <Button variant="ghost" size="icon" onClick={() => handleSeek('backward')}>
-                            <Rewind className="h-6 w-6" />
-                        </Button>
-                        <Button variant="default" size="lg" onClick={handlePlayPause} className="w-24">
-                            {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8" />}
-                        </Button>
-                         <Button variant="ghost" size="icon" onClick={() => handleSeek('forward')}>
-                            <FastForward className="h-6 w-6" />
-                        </Button>
-                    </div>
-                    <div className="w-full pt-2">
-                        <Progress value={playbackProgress} className="w-full" />
-                    </div>
-                </CardContent>
-            </Card>
-            <Button variant="outline" onClick={handleClearBook}>
-              <BookPlus className="mr-2" /> Load New Textbook
-            </Button>
+        {bookText && !(isLoadingText || isSynthesizing) && (
+          <div className="w-full flex flex-col gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="flex flex-col gap-4">
+                <p className="font-headline text-2xl text-primary">Textbook Content</p>
+                <TextViewer text={bookText} onSelectionChange={handleSelectionChange} />
+              </div>
+              <div className="flex flex-col gap-4">
+                 <p className="font-headline text-2xl text-primary">Study Zone</p>
+                <StudyControls
+                  selectedText={selectedText}
+                  onGenerateFlashcards={handleGenerateFlashcards}
+                  isGenerating={isGenerating}
+                />
+                 {flashcards && flashcards.flashcards.length > 0 && (
+                  <FlashcardViewer flashcards={flashcards.flashcards} />
+                )}
+                 {flashcards && flashcards.flashcards.length === 0 && !isGenerating &&(
+                   <Card>
+                      <CardContent className="p-6">
+                        <p className="text-muted-foreground">No flashcards were generated for the selected text. Try selecting a larger or different portion of the text.</p>
+                      </CardContent>
+                    </Card>
+                 )}
+              </div>
+            </div>
+
+            {audioUrl && (
+              <Card className="w-full shadow-lg sticky bottom-4">
+                  <CardContent className="p-4 flex flex-col items-center gap-3">
+                      <div className="w-full flex items-center justify-center gap-4">
+                          <Button variant="ghost" size="icon" onClick={() => handleSeek('backward')}>
+                              <Rewind className="h-6 w-6" />
+                          </Button>
+                          <Button variant="default" size="lg" onClick={handlePlayPause} className="w-24">
+                              {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8" />}
+                          </Button>
+                           <Button variant="ghost" size="icon" onClick={() => handleSeek('forward')}>
+                              <FastForward className="h-6 w-6" />
+                          </Button>
+                      </div>
+                      <div className="w-full pt-1">
+                          <Progress value={playbackProgress} className="w-full" />
+                          <audio
+                            ref={audioRef}
+                            src={audioUrl}
+                            onTimeUpdate={handleTimeUpdate}
+                            onEnded={handleAudioEnded}
+                            onLoadedMetadata={() => { /* रेडी तो प्ले */ }}
+                            onPlay={() => setIsPlaying(true)}
+                            onPause={() => setIsPlaying(false)}
+                            className="hidden"
+                          />
+                      </div>
+                  </CardContent>
+              </Card>
+            )}
+
+            <div className="w-full flex justify-center">
+              <Button variant="outline" onClick={handleClearBook}>
+                <BookPlus className="mr-2" /> Load New Textbook
+              </Button>
+            </div>
           </div>
         )}
       </main>
