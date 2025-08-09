@@ -1,50 +1,49 @@
+
 'use client';
 
-import { type ReactElement, useRef, useMemo } from 'react';
+import { type ReactElement, useMemo } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 interface TextViewerProps {
   text: string;
+  highlightText: string;
   onSelectionChange: (selectedText: string) => void;
 }
 
-export function TextViewer({ text, onSelectionChange }: TextViewerProps): ReactElement {
-  const textRef = useRef<HTMLDivElement>(null);
+export function TextViewer({ text, highlightText, onSelectionChange }: TextViewerProps): ReactElement {
 
   const handleSelection = (): void => {
     const selection = window.getSelection();
     if (selection) {
-      onSelectionChange(selection.toString().trim());
+      const selectedStr = selection.toString().trim();
+      if(selectedStr.length > 0) {
+        onSelectionChange(selectedStr);
+      }
     }
   };
 
-  const highlightedText = useMemo(() => {
-    const selection = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
-    return selection || '';
-  }, [text]);
-
   const content = useMemo(() => {
-    if (!highlightedText) {
+    if (!highlightText) {
       return <>{text}</>;
     }
 
-    const startIndex = text.indexOf(highlightedText);
-    if (startIndex === -1) {
-      return <>{text}</>;
-    }
-
-    const preMatch = text.substring(0, startIndex);
-    const postMatch = text.substring(startIndex + highlightedText.length);
+    const parts = text.split(new RegExp(`(${highlightText})`, 'gi'));
     
     return (
       <>
-        {preMatch}
-        <mark className="bg-accent/50 selection:bg-accent/70">{highlightedText}</mark>
-        {postMatch}
+        {parts.map((part, index) =>
+          part.toLowerCase() === highlightText.toLowerCase() ? (
+            <mark key={index} className="bg-accent/50 selection:bg-accent/70">
+              {part}
+            </mark>
+          ) : (
+            <span key={index}>{part}</span>
+          )
+        )}
       </>
     );
-  }, [text, highlightedText]);
+  }, [text, highlightText]);
 
 
   return (
@@ -52,7 +51,6 @@ export function TextViewer({ text, onSelectionChange }: TextViewerProps): ReactE
       <ScrollArea className="h-[60vh]">
         <CardContent className="p-6">
           <div
-            ref={textRef}
             className="whitespace-pre-wrap font-body text-base leading-relaxed"
             onMouseUp={handleSelection}
             onKeyUp={handleSelection}

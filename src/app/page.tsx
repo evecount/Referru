@@ -1,7 +1,8 @@
+
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, BookPlus } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { PdfLoader } from '@/components/app/pdf-loader';
 import { TextViewer } from '@/components/app/text-viewer';
@@ -13,24 +14,27 @@ import { createFlashcardsAction } from './actions';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { FlashcardType } from '@/types';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from '@/components/ui/button';
 
 export default function Home(): ReactElement {
-  const [text, setText] = useState<string>('');
+  const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
   const [selectedText, setSelectedText] = useState<string>('');
   const [isLoadingText, setIsLoadingText] = useState<boolean>(false);
   const [isLoadingFlashcards, setIsLoadingFlashcards] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [flashcards, setFlashcards] = useLocalStorage<FlashcardType[]>('flashcards', []);
+  const [activeHighlight, setActiveHighlight] = useState<string>('');
+
 
   const { toast } = useToast();
 
   const handlePdfLoad = async (source: File | string): Promise<void> => {
     setIsLoadingText(true);
     setError('');
-    setText('');
+    setBookText('');
     try {
       const extractedText = await extractTextFromPDF(source);
-      setText(extractedText);
+      setBookText(extractedText);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'An unknown error occurred.';
       setError(`Failed to load PDF: ${message}`);
@@ -74,13 +78,21 @@ export default function Home(): ReactElement {
   
   const handleSelectionChange = (selection: string) => {
     setSelectedText(selection);
+    setActiveHighlight(selection);
+  }
+  
+  const handleClearBook = () => {
+    setBookText('');
+    setFlashcards([]);
+    setSelectedText('');
+    setActiveHighlight('');
   }
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
       <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-4xl flex flex-col items-center gap-12">
-        {!text && !isLoadingText && !error && (
+        {!bookText && !isLoadingText && !error && (
           <div className="w-full pt-16 flex justify-center">
             <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoadingText} />
           </div>
@@ -101,21 +113,28 @@ export default function Home(): ReactElement {
           </Alert>
         )}
 
-        {text && (
+        {bookText && (
           <div className="w-full flex flex-col gap-8">
-            <StudyControls
-              selectedText={selectedText}
-              onGenerateFlashcards={handleGenerateFlashcards}
-              isGenerating={isLoadingFlashcards}
-            />
+            <div className="flex justify-between items-start gap-4">
+              <StudyControls
+                selectedText={selectedText}
+                onGenerateFlashcards={handleGenerateFlashcards}
+                isGenerating={isLoadingFlashcards}
+                onPlay={(text) => setActiveHighlight(text)}
+              />
+               <Button variant="outline" onClick={handleClearBook} className="mt-6">
+                <BookPlus className="mr-2" /> Load New Textbook
+              </Button>
+            </div>
             <TextViewer 
-              text={text} 
+              text={bookText} 
+              highlightText={activeHighlight}
               onSelectionChange={handleSelectionChange}
             />
           </div>
         )}
 
-        {flashcards.length > 0 && (
+        {flashcards.length > 0 && bookText && (
           <div className="w-full flex flex-col gap-6">
             <div className="relative">
                 <div className="absolute inset-0 flex items-center" aria-hidden="true">
