@@ -10,20 +10,16 @@ import { type TableOfContentsEntry } from '@/types';
 interface TableOfContentsProps {
   toc: TableOfContentsEntry[];
   onItemClick: (title: string) => void;
-  isOpen: boolean;
 }
 
-export function TableOfContents({ toc, onItemClick, isOpen }: TableOfContentsProps): ReactElement | null {
-  if (!isOpen) {
-    return null;
-  }
+export function TableOfContents({ toc, onItemClick }: TableOfContentsProps): ReactElement {
   
   return (
-    <Card className="w-full max-w-xs shadow-md shrink-0">
+    <Card className="w-full max-w-xs shadow-md shrink-0 h-full">
         <CardHeader>
             <CardTitle className="font-headline text-xl">Contents</CardTitle>
         </CardHeader>
-        <ScrollArea className="h-[70vh]">
+        <ScrollArea className="h-[calc(100%-80px)]">
             <CardContent className="p-4 pt-0">
                 <ul className="space-y-1">
                     {toc.map((item, index) => (
@@ -45,3 +41,4 @@ export function TableOfContents({ toc, onItemClick, isOpen }: TableOfContentsPro
   );
 }
 
+    

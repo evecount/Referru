@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
-import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward, PanelLeft } from 'lucide-react';
+import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward, PanelLeft, Menu } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { useToast } from '@/hooks/use-toast';
 import { extractTextFromPDF } from '@/lib/pdf-parser';
@@ -14,11 +14,14 @@ import { Progress } from '@/components/ui/progress';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { generateFlashcards, type GenerateFlashcardsOutput } from '@/ai/flows/flashcard-flow';
 import { summarizeText, type SummarizeTextOutput } from '@/ai/flows/summarize-text-flow';
-import { extractTableOfContents, type TableOfContentsEntry } from '@/ai/flows/extract-toc-flow';
+import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
+import type { TableOfContentsEntry } from '@/types';
 import { TextViewer } from '@/components/app/text-viewer';
 import { StudyControls } from '@/components/app/study-controls';
 import { FlashcardViewer } from '@/components/app/flashcard-viewer';
 import { TableOfContents } from '@/components/app/table-of-contents';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 
 // We can use a reference to the pre-uploaded textbook.
 // In a real app, you might use a file from a public URL or a file management service.
@@ -50,9 +53,18 @@ export default function Home(): ReactElement {
   // ToC State
   const [tableOfContents, setTableOfContents] = useLocalStorage<TableOfContentsEntry[] | null>('tableOfContents', null);
   const [isTocOpen, setIsTocOpen] = useState(true);
+  const [isTocSheetOpen, setIsTocSheetOpen] = useState(false);
   const textViewerRef = useRef<HTMLDivElement>(null);
 
   const { toast } = useToast();
+  const isMobile = useIsMobile();
+  
+  // Close static sidebar on mobile
+  useEffect(() => {
+    if (isMobile) {
+      setIsTocOpen(false);
+    }
+  }, [isMobile]);
 
   const handlePdfLoad = useCallback(async (source: File | string): Promise<void> => {
     setIsLoadingText(true);
@@ -247,6 +259,7 @@ export default function Home(): ReactElement {
     while(node = walker.nextNode()) {
         if(node.nodeValue && node.nodeValue.trim().startsWith(title)) {
             (node.parentElement as HTMLElement)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            setIsTocSheetOpen(false); // Close mobile sheet on click
             break;
         }
     }
@@ -268,6 +281,13 @@ export default function Home(): ReactElement {
   }
   
   const showLoadingIndicator = isLoadingText || (isClient && !bookText);
+
+  const tocComponent = (
+     <TableOfContents 
+        toc={tableOfContents || []}
+        onItemClick={handleTocItemClick}
+      />
+  );
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
@@ -291,17 +311,25 @@ export default function Home(): ReactElement {
         {bookText && !showLoadingIndicator && (
           <div className="w-full flex flex-col gap-6">
             <div className="flex gap-6">
-               <TableOfContents 
-                  isOpen={isTocOpen} 
-                  toc={tableOfContents || []}
-                  onItemClick={handleTocItemClick}
-               />
-
+               {!isMobile && isTocOpen && tocComponent}
               <div className="flex-grow w-full flex flex-col gap-6">
                   <div className="flex items-center gap-2">
-                    <Button variant="outline" size="icon" onClick={() => setIsTocOpen(!isTocOpen)}>
-                        <PanelLeft className="h-5 w-5" />
-                    </Button>
+                     {isMobile ? (
+                       <Sheet open={isTocSheetOpen} onOpenChange={setIsTocSheetOpen}>
+                         <SheetTrigger asChild>
+                           <Button variant="outline" size="icon">
+                             <Menu className="h-5 w-5" />
+                           </Button>
+                         </SheetTrigger>
+                         <SheetContent side="left" className="p-0">
+                           {tocComponent}
+                         </SheetContent>
+                       </Sheet>
+                     ) : (
+                       <Button variant="outline" size="icon" onClick={() => setIsTocOpen(!isTocOpen)}>
+                           <PanelLeft className="h-5 w-5" />
+                       </Button>
+                     )}
                      <p className="font-headline text-2xl text-primary">Textbook Content</p>
                   </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -395,3 +423,5 @@ export default function Home(): ReactElement {
     </div>
   );
 }
+
+    
