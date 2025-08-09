@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { generateStudySession, type StudySessionOutput } from '@/ai/flows/study-session-flow';
 import { FlashcardViewer } from '@/components/app/flashcard-viewer';
 
-const PRELOADED_TEXTBOOK_PATH = '/home/user/studio/docs/quantum-computation-and-quantum-information-nielsen-chuang (2).pdf';
+const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang (2).pdf';
 const TEXTBOOK_CHUNK_SIZE = 2000; // Number of characters to process at a time
 
 export default function Home(): ReactElement {
