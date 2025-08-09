@@ -13,7 +13,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { generateFlashcards, type GenerateFlashcardsOutput } from '@/ai/flows/flashcard-flow';
-import { summarizeText, type SummarizeTextOutput } from '@/ai/flows/summarize-text-flow';
 import { extractTableOfContents, type ExtractTocOutput } from '@/ai/flows/extract-toc-flow';
 import type { TableOfContentsEntry } from '@/types';
 import { TextViewer } from '@/components/app/text-viewer';
@@ -47,8 +46,6 @@ export default function Home(): ReactElement {
   const [selectedText, setSelectedText] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [flashcards, setFlashcards] = useState<GenerateFlashcardsOutput | null>(null);
-  const [isSummarizing, setIsSummarizing] = useState(false);
-  const [summary, setSummary] = useState<SummarizeTextOutput | null>(null);
 
   // ToC State
   const [tableOfContents, setTableOfContents] = useLocalStorage<ExtractTocOutput | null>('tableOfContents', null);
@@ -81,7 +78,6 @@ export default function Home(): ReactElement {
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
-    setSummary(null);
     setTableOfContents(null);
 
     try {
@@ -141,7 +137,6 @@ export default function Home(): ReactElement {
     setLastPlaybackTime(0);
     setSelectedText('');
     setFlashcards(null);
-    setSummary(null);
     setTableOfContents(null);
     window.localStorage.removeItem('bookText');
     window.localStorage.removeItem('audioUrl');
@@ -201,36 +196,6 @@ export default function Home(): ReactElement {
       setIsGenerating(false);
     }
   }, [selectedText, toast]);
-
-  const handleGenerateSummary = useCallback(async () => {
-      setIsSummarizing(true);
-      setSummary(null);
-      setError('');
-      try {
-        // Simple logic to find Chapter 1 text
-        const chapter1Start = bookText.indexOf('Chapter 1');
-        const chapter2Start = bookText.indexOf('Chapter 2');
-        if (chapter1Start === -1) {
-            throw new Error("Could not find the start of Chapter 1.");
-        }
-        const chapter1Text = chapter2Start !== -1 
-            ? bookText.substring(chapter1Start, chapter2Start)
-            : bookText.substring(chapter1Start);
-
-        const generatedSummary = await summarizeText({ text: chapter1Text });
-        setSummary(generatedSummary);
-      } catch (err) {
-          const message = err instanceof Error ? err.message : 'An unknown error occurred.';
-          setError(`Failed to generate summary: ${message}`);
-          toast({
-            variant: 'destructive',
-            title: 'Summary Generation Error',
-            description: `Could not generate summary. ${message}`,
-          });
-      } finally {
-          setIsSummarizing(false);
-      }
-  }, [bookText, toast]);
 
   const handlePlayPause = useCallback(() => {
     if (!audioRef.current) return;
@@ -364,25 +329,9 @@ export default function Home(): ReactElement {
                       selectedText={selectedText}
                       onGenerateFlashcards={handleGenerateFlashcards}
                       onSynthesizeAudio={handleSynthesizeAudio}
-                      onGenerateSummary={handleGenerateSummary}
                       isGenerating={isGenerating}
                       isSynthesizing={isSynthesizing}
-                      isSummarizing={isSummarizing}
                     />
-                    {isSummarizing && (
-                        <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
-                            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                            <p className="font-headline text-lg">Generating summary...</p>
-                        </div>
-                    )}
-                    {summary && (
-                        <Card>
-                            <CardContent className="p-6">
-                              <h3 className="font-headline text-lg mb-2 text-primary">Chapter 1 Summary</h3>
-                              <p className="font-body text-base leading-relaxed">{summary.summary}</p>
-                            </CardContent>
-                        </Card>
-                    )}
                     {flashcards && flashcards.flashcards.length > 0 && (
                       <FlashcardViewer flashcards={flashcards.flashcards} />
                     )}
@@ -445,5 +394,3 @@ export default function Home(): ReactElement {
     </div>
   );
 }
-
-    
