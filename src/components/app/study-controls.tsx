@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, type ReactElement } from 'react';
+import { useState, useEffect, type ReactElement, useRef } from 'react';
 import { Play, Pause, BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,31 +14,57 @@ interface StudyControlsProps {
 
 export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating }: StudyControlsProps): ReactElement {
   const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   useEffect(() => {
     const synth = window.speechSynthesis;
-    const utterance = new SpeechSynthesisUtterance(selectedText);
-
-    const handleEnd = () => {
-      setSpeechState('idle');
+    
+    const handleStateChange = () => {
+      if (synth.speaking) {
+        if (synth.paused) {
+          setSpeechState('paused');
+        } else {
+          setSpeechState('speaking');
+        }
+      } else {
+        setSpeechState('idle');
+      }
     };
+    
+    // Set up utterance when selectedText changes
+    if (selectedText) {
+      const utterance = new SpeechSynthesisUtterance(selectedText);
+      utterance.onstart = () => setSpeechState('speaking');
+      utterance.onpause = () => setSpeechState('paused');
+      utterance.onresume = () => setSpeechState('speaking');
+      utterance.onend = () => setSpeechState('idle');
+      utterance.onerror = () => setSpeechState('idle');
+      utteranceRef.current = utterance;
+    } else {
+      utteranceRef.current = null;
+    }
 
-    utterance.onend = handleEnd;
-    utterance.onerror = handleEnd;
+    // Listen to general changes in the synthesis state
+    synth.addEventListener('voiceschanged', handleStateChange);
 
     // Cleanup function
     return () => {
-      utterance.removeEventListener('end', handleEnd);
-      utterance.removeEventListener('error', handleEnd);
-      if (synth.speaking) {
-        synth.cancel();
+      synth.cancel();
+      setSpeechState('idle');
+      synth.removeEventListener('voiceschanged', handleStateChange);
+      if (utteranceRef.current) {
+        utteranceRef.current.onstart = null;
+        utteranceRef.current.onpause = null;
+        utteranceRef.current.onresume = null;
+        utteranceRef.current.onend = null;
+        utteranceRef.current.onerror = null;
       }
     };
   }, [selectedText]);
   
   const handlePlayPause = () => {
     const synth = window.speechSynthesis;
-    if (!selectedText) return;
+    if (!selectedText || !utteranceRef.current) return;
 
     if (speechState === 'speaking') {
       synth.pause();
@@ -46,14 +72,9 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     } else if (speechState === 'paused') {
       synth.resume();
       setSpeechState('speaking');
-    } else {
+    } else { // 'idle'
       synth.cancel(); // Cancel any previous speech
-      const utterance = new SpeechSynthesisUtterance(selectedText);
-      utterance.onstart = () => setSpeechState('speaking');
-      utterance.onpause = () => setSpeechState('paused');
-      utterance.onend = () => setSpeechState('idle');
-      utterance.onerror = () => setSpeechState('idle');
-      synth.speak(utterance);
+      synth.speak(utteranceRef.current);
     }
   };
 
