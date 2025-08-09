@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
-import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward, PanelLeft, Menu, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward, PanelLeft, Menu } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { useToast } from '@/hooks/use-toast';
 import { extractTextFromPDF } from '@/lib/pdf-parser';
@@ -21,7 +21,6 @@ import { FlashcardViewer } from '@/components/app/flashcard-viewer';
 import { TableOfContents } from '@/components/app/table-of-contents';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { sliceTextByToC } from '@/lib/text-slicer';
 
 // We can use a reference to the pre-uploaded textbook.
 // In a real app, you might use a file from a public URL or a file management service.
@@ -53,10 +52,10 @@ export default function Home(): ReactElement {
   const [isTocOpen, setIsTocOpen] = useState(true);
   const [isTocSheetOpen, setIsTocSheetOpen] = useState(false);
   const textViewerRef = useRef<HTMLDivElement>(null);
+  
+  // Section navigation state - This will be used to scroll to a section
+  const [activeTocTitle, setActiveTocTitle] = useState<string | null>(null);
 
-  // Section navigation state
-  const [currentSectionIndex, setCurrentSectionIndex] = useLocalStorage<number | null>('currentSectionIndex', null);
-  const [currentSectionText, setCurrentSectionText] = useState('');
 
   const { toast } = useToast();
   const isMobile = useIsMobile();
@@ -79,12 +78,13 @@ export default function Home(): ReactElement {
     setError('');
     setLoadingStatus('Reading your textbook...');
     
-    // Clear previous state, but keep text for better UX
+    setBookText('');
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
     setTableOfContents(null);
-    setCurrentSectionIndex(null);
+    setActiveTocTitle(null);
+
 
     try {
       const extractedText = await extractTextFromPDF(source);
@@ -110,7 +110,7 @@ export default function Home(): ReactElement {
       setIsLoadingText(false);
       setLoadingStatus('');
     }
-  }, [setBookText, setAudioUrl, toast, setTableOfContents, isLoadingText, setCurrentSectionIndex]);
+  }, [setBookText, setAudioUrl, toast, setTableOfContents, isLoadingText]);
   
   // Effect to load the preloaded textbook if no book is currently loaded
   useEffect(() => {
@@ -118,21 +118,6 @@ export default function Home(): ReactElement {
         handlePdfLoad(PRELOADED_TEXTBOOK_PATH);
     }
   }, [isClient, bookText, isLoadingText, handlePdfLoad]);
-
-  // Effect to update section text when index changes
-  useEffect(() => {
-    if (bookText && tableOfContents && currentSectionIndex !== null) {
-      const tocEntries = tableOfContents.tableOfContents;
-      const sectionContent = sliceTextByToC(bookText, tocEntries, currentSectionIndex);
-      setCurrentSectionText(sectionContent);
-      // Reset study tools when section changes
-      setSelectedText('');
-      setFlashcards(null);
-      setAudioUrl(null);
-    } else {
-      setCurrentSectionText('');
-    }
-  }, [bookText, tableOfContents, currentSectionIndex, setAudioUrl]);
 
 
   // Effect to seek to the last playback time when audio is ready
@@ -160,21 +145,21 @@ export default function Home(): ReactElement {
     setSelectedText('');
     setFlashcards(null);
     setTableOfContents(null);
-    setCurrentSectionIndex(null);
+    setActiveTocTitle(null);
     window.localStorage.removeItem('bookText');
     window.localStorage.removeItem('audioUrl');
     window.localStorage.removeItem('lastPlaybackTime');
     window.localStorage.removeItem('tableOfContents');
-    window.localStorage.removeItem('currentSectionIndex');
-  }, [setBookText, setAudioUrl, setLastPlaybackTime, setTableOfContents, setCurrentSectionIndex]);
+  }, [setBookText, setAudioUrl, setLastPlaybackTime, setTableOfContents]);
 
   const handleSynthesizeAudio = useCallback(async () => {
-    if (!selectedText) return;
+    const textToUse = selectedText || bookText;
+    if (!textToUse) return;
     setIsSynthesizing(true);
     setError('');
     setAudioUrl(null); 
     try {
-      const { media } = await textToSpeech(selectedText);
+      const { media } = await textToSpeech(textToUse);
       setAudioUrl(media);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'An unknown error occurred.';
@@ -187,7 +172,7 @@ export default function Home(): ReactElement {
     } finally {
       setIsSynthesizing(false);
     }
-  }, [selectedText, toast, setAudioUrl]);
+  }, [selectedText, bookText, toast, setAudioUrl]);
 
   // Effect to auto-play synthesized audio
   useEffect(() => {
@@ -201,7 +186,7 @@ export default function Home(): ReactElement {
   }, []);
 
   const handleGenerateFlashcards = useCallback(async () => {
-    const textToUse = selectedText || currentSectionText;
+    const textToUse = selectedText || bookText;
     if (!textToUse) return;
     
     setIsGenerating(true);
@@ -221,7 +206,7 @@ export default function Home(): ReactElement {
     } finally {
       setIsGenerating(false);
     }
-  }, [selectedText, currentSectionText, toast]);
+  }, [selectedText, bookText, toast]);
 
   const handlePlayPause = useCallback(() => {
     if (!audioRef.current) return;
@@ -252,27 +237,35 @@ export default function Home(): ReactElement {
       audioRef.current.currentTime = Math.max(0, newTime);
     }
   }
+  
+  const findTitleInText = (title: string): HTMLElement | null => {
+    if (!textViewerRef.current) return null;
+    const elements = textViewerRef.current.querySelectorAll('p');
+    const cleanedTitle = title.replace(/^(\d+\.)+/, '').trim(); // Clean leading numbers like "1.1."
+    for (const el of Array.from(elements)) {
+        // Check for exact match or a match without numbering
+        if (el.textContent?.trim().includes(title) || el.textContent?.trim().includes(cleanedTitle)) {
+            return el;
+        }
+    }
+    return null;
+  };
 
   const handleTocItemClick = useCallback((title: string) => {
-    if (!tableOfContents) return;
-    const index = tableOfContents.tableOfContents.findIndex(item => item.title === title);
-    if (index !== -1) {
-      setCurrentSectionIndex(index);
-      setIsTocSheetOpen(false); // Close mobile sheet on click
-    }
-  }, [tableOfContents, setCurrentSectionIndex]);
-
-  const handleNavigateSection = (direction: 'next' | 'prev') => {
-    if (currentSectionIndex === null || !tableOfContents) return;
-    const tocLength = tableOfContents.tableOfContents.length;
-    let newIndex;
-    if (direction === 'next') {
-        newIndex = Math.min(tocLength - 1, currentSectionIndex + 1);
+    const targetElement = findTitleInText(title);
+    if (targetElement) {
+        targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setActiveTocTitle(title);
+        setIsTocSheetOpen(false); // Close mobile sheet on click
     } else {
-        newIndex = Math.max(0, currentSectionIndex - 1);
+       toast({
+        variant: 'destructive',
+        title: 'Navigation Error',
+        description: `Could not find section "${title}" in the text.`,
+      });
     }
-    setCurrentSectionIndex(newIndex);
-  }
+  }, [toast]);
+
 
   if (!isClient) {
     // Render a static loading state on the server to prevent hydration errors.
@@ -294,11 +287,9 @@ export default function Home(): ReactElement {
      <TableOfContents 
         toc={tableOfContents.tableOfContents}
         onItemClick={handleTocItemClick}
-        activeIndex={currentSectionIndex}
+        activeTitle={activeTocTitle}
       />
   ) : null;
-  const hasToc = tableOfContents && tableOfContents.tableOfContents.length > 0;
-  const isStudying = currentSectionIndex !== null;
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
@@ -338,7 +329,7 @@ export default function Home(): ReactElement {
                      {isMobile ? (
                        <Sheet open={isTocSheetOpen} onOpenChange={setIsTocSheetOpen}>
                          <SheetTrigger asChild>
-                           <Button variant="outline" size="icon" disabled={!tocComponent}>
+                           <Button variant="outline" size="icon">
                              <Menu className="h-5 w-5" />
                            </Button>
                          </SheetTrigger>
@@ -353,55 +344,24 @@ export default function Home(): ReactElement {
                          </SheetContent>
                        </Sheet>
                      ) : (
-                       <Button variant="outline" size="icon" onClick={() => setIsTocOpen(!isTocOpen)} disabled={!tocComponent}>
+                       <Button variant="outline" size="icon" onClick={() => setIsTocOpen(!isTocOpen)}>
                            <PanelLeft className="h-5 w-5" />
                        </Button>
                      )}
-                     <p className="font-headline text-2xl text-primary">
-                      {isStudying && tableOfContents ? tableOfContents.tableOfContents[currentSectionIndex!].title : "Textbook Content"}
-                     </p>
+                     <p className="font-headline text-2xl text-primary">Textbook Content</p>
                   </div>
                 
-                 {!isStudying && hasToc && (
-                  <Card className="text-center">
-                    <CardContent className="p-8 flex flex-col items-center gap-4">
-                      <h2 className="text-2xl font-headline">Ready to learn?</h2>
-                      <p className="text-muted-foreground max-w-md">Your textbook is loaded and the table of contents is ready. Click the button below to start with the first section.</p>
-                      <Button size="lg" onClick={() => setCurrentSectionIndex(0)}>Start Learning</Button>
-                    </CardContent>
-                  </Card>
-                 )}
-
-                {isStudying && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div className="flex flex-col gap-4">
-                      <TextViewer ref={textViewerRef} text={currentSectionText} onSelectionChange={handleSelectionChange} />
-                      <div className="flex justify-between items-center">
-                          <Button 
-                            variant="outline" 
-                            onClick={() => handleNavigateSection('prev')}
-                            disabled={currentSectionIndex === 0}
-                           >
-                            <ArrowLeft className="mr-2" />
-                            Previous Section
-                          </Button>
-                          <Button 
-                            onClick={() => handleNavigateSection('next')}
-                             disabled={currentSectionIndex === tableOfContents!.tableOfContents.length - 1}
-                          >
-                            Next Section
-                            <ArrowRight className="ml-2" />
-                          </Button>
-                      </div>
-                    </div>
+                    <TextViewer ref={textViewerRef} text={bookText} onSelectionChange={handleSelectionChange} />
                     <div className="flex flex-col gap-4">
                       <p className="font-headline text-2xl text-primary">Study Zone</p>
                       <StudyControls
-                        selectedText={selectedText || currentSectionText}
+                        selectedText={selectedText}
                         onGenerateFlashcards={handleGenerateFlashcards}
                         onSynthesizeAudio={handleSynthesizeAudio}
                         isGenerating={isGenerating}
                         isSynthesizing={isSynthesizing}
+                        hasBook={!!bookText}
                       />
                       {flashcards && flashcards.flashcards.length > 0 && (
                         <FlashcardViewer flashcards={flashcards.flashcards} />
@@ -421,7 +381,6 @@ export default function Home(): ReactElement {
                       )}
                     </div>
                   </div>
-                )}
               </div>
             </div>
 
@@ -466,5 +425,3 @@ export default function Home(): ReactElement {
     </div>
   );
 }
-
-    

@@ -11,10 +11,10 @@ import { cn } from '@/lib/utils';
 interface TableOfContentsProps {
   toc: TableOfContentsEntry[];
   onItemClick: (title: string) => void;
-  activeIndex: number | null;
+  activeTitle: string | null;
 }
 
-export function TableOfContents({ toc, onItemClick, activeIndex }: TableOfContentsProps): ReactElement {
+export function TableOfContents({ toc, onItemClick, activeTitle }: TableOfContentsProps): ReactElement {
   
   return (
     <Card className="w-full max-w-xs shadow-md shrink-0 h-full">
@@ -30,7 +30,7 @@ export function TableOfContents({ toc, onItemClick, activeIndex }: TableOfConten
                                 variant="ghost" 
                                 className={cn(
                                     "w-full justify-start text-left h-auto py-1",
-                                    index === activeIndex && "bg-accent text-accent-foreground"
+                                    item.title === activeTitle && "bg-accent text-accent-foreground"
                                 )}
                                 style={{ paddingLeft: `${item.level * 1.5 + 0.5}rem`}}
                                 onClick={() => onItemClick(item.title)}
@@ -45,5 +45,3 @@ export function TableOfContents({ toc, onItemClick, activeIndex }: TableOfConten
     </Card>
   );
 }
-
-    
