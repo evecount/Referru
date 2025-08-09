@@ -6,7 +6,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 
 export async function extractTextFromPDF(source: File | string): Promise<string> {
   const getDocumentTask = pdfjs.getDocument(
-    typeof source === 'string' ? { url: source, CMapReaderFactory: null } : await source.arrayBuffer()
+    // The CMapReaderFactory was a likely source of instability. Removing it.
+    typeof source === 'string' ? { url: source } : await source.arrayBuffer()
   );
 
   const pdf = await getDocumentTask.promise;
