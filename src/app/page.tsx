@@ -31,10 +31,9 @@ export default function Home(): ReactElement {
 
   // Audio state
   const [isSynthesizing, setIsSynthesizing] = useState(false);
-  const [audioUrl, setAudioUrl] = useLocalStorage<string | null>('audioUrl', null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0);
-  const [playbackPosition, setPlaybackPosition] = useLocalStorage<number>('playbackPosition', 0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Study state
@@ -48,11 +47,9 @@ export default function Home(): ReactElement {
     setIsLoadingText(true);
     setError('');
     // We keep the old text until the new one is loaded to avoid flicker
-    // setBookText(''); 
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
-    setPlaybackPosition(0);
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
@@ -67,16 +64,16 @@ export default function Home(): ReactElement {
     } finally {
       setIsLoadingText(false);
     }
-  }, [setBookText, setAudioUrl, toast, setPlaybackPosition]);
+  }, [setBookText, toast]);
   
   
   useEffect(() => {
     setIsClient(true);
     // Automatically load the pre-selected textbook if no text is currently loaded.
-    if (!bookText && !isLoadingText) { // Make sure not to trigger while loading
+    if (isClient && !bookText && !isLoadingText) { // Make sure not to trigger while loading
         handlePdfLoad(PRELOADED_TEXTBOOK_PATH);
     }
-  }, []);
+  }, [isClient, bookText, isLoadingText, handlePdfLoad]);
 
 
   const handleClearBook = useCallback(() => {
@@ -88,17 +85,19 @@ export default function Home(): ReactElement {
     setAudioUrl(null);
     setIsPlaying(false);
     setPlaybackProgress(0);
-    setPlaybackPosition(0);
     setSelectedText('');
     setFlashcards(null);
-  }, [setBookText, setAudioUrl, setPlaybackPosition]);
+    // Clear from local storage
+    window.localStorage.removeItem('bookText');
+  }, [setBookText]);
 
   const handleSynthesizeAudio = useCallback(async () => {
-    if (!bookText) return;
+    if (!selectedText) return;
     setIsSynthesizing(true);
     setError('');
+    setAudioUrl(null); // Clear previous audio
     try {
-      const { media } = await textToSpeech(bookText);
+      const { media } = await textToSpeech(selectedText);
       setAudioUrl(media);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'An unknown error occurred.';
@@ -111,21 +110,14 @@ export default function Home(): ReactElement {
     } finally {
       setIsSynthesizing(false);
     }
-  }, [bookText, setAudioUrl, toast]);
+  }, [selectedText, toast]);
 
+  // Effect to auto-play synthesized audio
   useEffect(() => {
-    // Only synthesize if we have book text, no audio, not already synthesizing, and on the client.
-    if (bookText && !audioUrl && !isSynthesizing && isClient) {
-      handleSynthesizeAudio();
+    if (audioUrl && audioRef.current) {
+      audioRef.current.play();
     }
-  }, [bookText, audioUrl, isSynthesizing, isClient, handleSynthesizeAudio]);
-  
-  // Effect to restore playback position
-  useEffect(() => {
-    if(audioRef.current && audioUrl && playbackPosition > 0) {
-      audioRef.current.currentTime = playbackPosition;
-    }
-  }, [audioUrl, playbackPosition]);
+  }, [audioUrl]);
 
   const handleSelectionChange = useCallback((text: string) => {
     setSelectedText(text);
@@ -166,14 +158,12 @@ export default function Home(): ReactElement {
     if (audioRef.current) {
       const progress = (audioRef.current.currentTime / audioRef.current.duration) * 100;
       setPlaybackProgress(progress);
-      setPlaybackPosition(audioRef.current.currentTime);
     }
   };
 
   const handleAudioEnded = () => {
     setIsPlaying(false);
     setPlaybackProgress(100);
-    setPlaybackPosition(0);
   };
   
   const handleSeek = (direction: 'forward' | 'backward') => {
@@ -197,32 +187,21 @@ export default function Home(): ReactElement {
       </div>
     );
   }
+  
+  const showLoadingIndicator = isLoadingText || (isClient && !bookText);
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
       <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-7xl flex flex-col items-center gap-8">
-        {!bookText && !isLoadingText && !error && (
-          <div className="w-full pt-16 flex justify-center">
-             {/* Show loader while preloading the default textbook */}
-             <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
+        {showLoadingIndicator && (
+           <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
               <Loader2 className="h-12 w-12 animate-spin text-primary" />
               <p className="font-headline text-lg">Loading your textbook...</p>
             </div>
-          </div>
         )}
 
-        {(isLoadingText || isSynthesizing) && (
-          <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
-            <Loader2 className="h-12 w-12 animate-spin text-primary" />
-            <p className="font-headline text-lg">{isLoadingText ? 'Reading your textbook...' : 'Generating audio...'}</p>
-            <p className="text-sm text-center max-w-md">
-              {isSynthesizing && 'This can take a few moments for longer texts. Please be patient.'}
-            </p>
-          </div>
-        )}
-
-        {error && !(isLoadingText || isSynthesizing) && (
+        {error && !showLoadingIndicator && (
            <Alert variant="destructive" className="w-full">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>An Error Occurred</AlertTitle>
@@ -230,7 +209,7 @@ export default function Home(): ReactElement {
           </Alert>
         )}
 
-        {bookText && !(isLoadingText || isSynthesizing) && (
+        {bookText && !showLoadingIndicator && (
           <div className="w-full flex flex-col gap-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="flex flex-col gap-4">
@@ -242,7 +221,9 @@ export default function Home(): ReactElement {
                 <StudyControls
                   selectedText={selectedText}
                   onGenerateFlashcards={handleGenerateFlashcards}
+                  onSynthesizeAudio={handleSynthesizeAudio}
                   isGenerating={isGenerating}
+                  isSynthesizing={isSynthesizing}
                 />
                  {flashcards && flashcards.flashcards.length > 0 && (
                   <FlashcardViewer flashcards={flashcards.flashcards} />
@@ -253,6 +234,12 @@ export default function Home(): ReactElement {
                         <p className="text-muted-foreground">No flashcards were generated for the selected text. Try selecting a larger or different portion of the text.</p>
                       </CardContent>
                     </Card>
+                 )}
+                 {isSynthesizing && (
+                    <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
+                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        <p className="font-headline text-lg">Generating audio for selection...</p>
+                    </div>
                  )}
               </div>
             </div>
@@ -278,11 +265,6 @@ export default function Home(): ReactElement {
                             src={audioUrl}
                             onTimeUpdate={handleTimeUpdate}
                             onEnded={handleAudioEnded}
-                            onLoadedMetadata={() => { 
-                               if(audioRef.current && playbackPosition > 0) {
-                                  audioRef.current.currentTime = playbackPosition;
-                               }
-                            }}
                             onPlay={() => setIsPlaying(true)}
                             onPause={() => setIsPlaying(false)}
                             className="hidden"
