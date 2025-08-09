@@ -19,34 +19,12 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const [timeLimit, setTimeLimit] = useState<number>(0); // in minutes, 0 for no limit
 
-  // Effect to manage speech synthesis lifecycle
-  useEffect(() => {
+  const cleanupSpeech = () => {
     const synth = window.speechSynthesis;
-
-    const handleStateChange = () => {
-      if (synth.speaking) {
-        setSpeechState('speaking');
-      } else if (synth.paused) {
-        setSpeechState('paused');
-      } else {
-        setSpeechState('idle');
-        if (timerRef.current) {
-          clearTimeout(timerRef.current);
-          timerRef.current = null;
-        }
-      }
-    };
-    
-    // Check state periodically
-    const intervalId = setInterval(handleStateChange, 100);
-
-    // Cleanup function
-    return () => {
-      clearInterval(intervalId);
-      if (timerRef.current) clearTimeout(timerRef.current);
-      synth.cancel(); // Stop any speech on cleanup
-    };
-  }, []);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    synth.cancel();
+    setSpeechState('idle');
+  }
 
   const handlePlayPause = () => {
     const synth = window.speechSynthesis;
@@ -54,24 +32,26 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
 
     if (speechState === 'speaking') {
       synth.pause();
+      setSpeechState('paused');
     } else if (speechState === 'paused') {
       synth.resume();
+      setSpeechState('speaking');
     } else { // 'idle'
-      synth.cancel();
+      cleanupSpeech(); // Clean up any previous state
       const utterance = new SpeechSynthesisUtterance(selectedText);
       utteranceRef.current = utterance;
       
-      utterance.onend = () => {
-        setSpeechState('idle');
-        if (timerRef.current) clearTimeout(timerRef.current);
-      };
+      utterance.onstart = () => setSpeechState('speaking');
+      utterance.onpause = () => setSpeechState('paused');
+      utterance.onresume = () => setSpeechState('speaking');
+      utterance.onend = () => setSpeechState('idle');
       
       synth.speak(utterance);
 
       if (timeLimit > 0) {
-        if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(() => {
           synth.cancel();
+          setSpeechState('idle');
         }, timeLimit * 60 * 1000);
       }
     }
@@ -79,10 +59,17 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
 
   // Reset speech state when selected text changes
   useEffect(() => {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    setSpeechState('idle');
+    cleanupSpeech();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedText]);
+  
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+        cleanupSpeech();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
 
   return (
