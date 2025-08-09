@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, type ReactElement, useRef } from 'react';
+import { useState, useEffect, type ReactElement, useRef, useCallback } from 'react';
 import { Play, Pause, BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -19,7 +19,7 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const [timeLimit, setTimeLimit] = useState<number>(0); // in minutes, 0 for no limit
 
-  const cleanupSpeech = () => {
+  const cleanupSpeech = useCallback(() => {
     const synth = window.speechSynthesis;
     if (timerRef.current) {
         clearTimeout(timerRef.current);
@@ -34,7 +34,7 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     }
     synth.cancel();
     setSpeechState('idle');
-  };
+  }, []);
 
   useEffect(() => {
     const synth = window.speechSynthesis;
@@ -53,15 +53,23 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       utterance.onpause = () => setSpeechState('paused');
       utterance.onresume = () => setSpeechState('speaking');
       utterance.onend = onUtteranceEnd;
-      utterance.onerror = onUtteranceEnd;
+      utterance.onerror = (e) => {
+        console.error('Speech synthesis error:', e);
+        onUtteranceEnd();
+      };
       utteranceRef.current = utterance;
     } else {
       utteranceRef.current = null;
       cleanupSpeech();
     }
 
-    return cleanupSpeech;
-  }, [selectedText]);
+    return () => {
+        // Stop speech when component unmounts or selectedText changes
+        if(synth.speaking || synth.paused) {
+            cleanupSpeech();
+        }
+    };
+  }, [selectedText, cleanupSpeech]);
   
   const handlePlayPause = () => {
     const synth = window.speechSynthesis;
@@ -75,18 +83,25 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       }
     } else if (speechState === 'paused') {
       synth.resume();
-       if (timeLimit > 0) {
-        timerRef.current = setTimeout(() => {
-            synth.cancel();
-        }, timeLimit * 60 * 1000); // convert minutes to ms
+       if (timeLimit > 0 && !timerRef.current) { // Prevent setting multiple timeouts
+        const remainingTime = (timeLimit * 60 * 1000) - (performance.now() - (utteranceRef.current as any)._startTime);
+        if(remainingTime > 0) {
+            timerRef.current = setTimeout(() => {
+                synth.cancel();
+            }, remainingTime);
+        }
       }
     } else { // 'idle'
       synth.cancel(); // Cancel any previous speech
-      synth.speak(utteranceRef.current);
-      if (timeLimit > 0) {
-        timerRef.current = setTimeout(() => {
-            synth.cancel();
-        }, timeLimit * 60 * 1000); // convert minutes to ms
+      if(utteranceRef.current) {
+        (utteranceRef.current as any)._startTime = performance.now();
+        synth.speak(utteranceRef.current);
+        if (timeLimit > 0) {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            timerRef.current = setTimeout(() => {
+                synth.cancel();
+            }, timeLimit * 60 * 1000); // convert minutes to ms
+        }
       }
     }
   };
