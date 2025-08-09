@@ -17,19 +17,20 @@ interface StudyControlsProps {
 
 export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating, onBoundary, onEnd }: StudyControlsProps): ReactElement {
   const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
+  const [timeLimit, setTimeLimit] = useState<number>(0);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const [timeLimit, setTimeLimit] = useState<number>(0); // in minutes, 0 for no limit
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   const cleanupSpeech = useCallback(() => {
     const synth = window.speechSynthesis;
+    if (synth.speaking || synth.paused) {
+      synth.cancel();
+    }
     if (utteranceRef.current) {
         utteranceRef.current.onboundary = null;
         utteranceRef.current.onend = null;
+        utteranceRef.current = null;
     }
-    synth.cancel(); // Stop any speech
-    utteranceRef.current = null;
-    
     if(timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -49,10 +50,8 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       synth.resume();
       setSpeechState('speaking');
     } else { // 'idle'
-      // Stop any previous speech before starting a new one
-      if (synth.speaking || synth.paused) {
-        cleanupSpeech();
-      }
+      // Cleanup any existing speech before starting a new one
+      cleanupSpeech();
       
       const utterance = new SpeechSynthesisUtterance(selectedText);
       utteranceRef.current = utterance;
@@ -66,16 +65,16 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       };
 
       utterance.onerror = (event) => {
-        console.error('Speech synthesis error:', event.error)
+        console.error('Speech synthesis error:', event.error);
         cleanupSpeech();
       };
       
-      setSpeechState('speaking');
       synth.speak(utterance);
+      setSpeechState('speaking');
 
       if (timeLimit > 0) {
         timerRef.current = setTimeout(() => {
-          if (synth.speaking && utteranceRef.current === utterance) {
+          if (utteranceRef.current === utterance) { // ensure we are cleaning up the correct utterance
             cleanupSpeech();
           }
         }, timeLimit * 60 * 1000);
@@ -83,8 +82,9 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     }
   };
 
-  // Cleanup effect when the component unmounts or when the selected text changes
+  // Effect for cleaning up when the selected text changes or the component unmounts.
   useEffect(() => {
+    // This will run when selectedText changes, stopping any ongoing speech.
     return () => {
       cleanupSpeech();
     };
