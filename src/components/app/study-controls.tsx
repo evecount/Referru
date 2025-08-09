@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, type ReactElement, useRef } from 'react';
+import { useState, useEffect, type ReactElement, useRef, useCallback } from 'react';
 import { Play, Pause, BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,12 +11,31 @@ interface StudyControlsProps {
   selectedText: string;
   onGenerateFlashcards: () => void;
   isGenerating: boolean;
+  onBoundary: (charIndex: number) => void;
+  onEnd: () => void;
 }
 
-export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating }: StudyControlsProps): ReactElement {
+export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating, onBoundary, onEnd }: StudyControlsProps): ReactElement {
   const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [timeLimit, setTimeLimit] = useState<number>(0); // in minutes, 0 for no limit
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const cleanupSpeech = useCallback(() => {
+    const synth = window.speechSynthesis;
+    if (utteranceRef.current) {
+        utteranceRef.current.onboundary = null;
+        utteranceRef.current.onend = null;
+        utteranceRef.current = null;
+    }
+    synth.cancel();
+    if(timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+    }
+    setSpeechState('idle');
+    onEnd();
+  }, [onEnd]);
 
   const handlePlayPause = () => {
     const synth = window.speechSynthesis;
@@ -29,42 +48,49 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       synth.resume();
       setSpeechState('speaking');
     } else { // 'idle'
-      synth.cancel(); // Clean up any previous speech
+      cleanupSpeech();
       
       const utterance = new SpeechSynthesisUtterance(selectedText);
       utteranceRef.current = utterance;
       
+      utterance.onboundary = (event) => {
+        onBoundary(event.charIndex);
+      };
+
       utterance.onstart = () => setSpeechState('speaking');
       utterance.onpause = () => setSpeechState('paused');
       utterance.onresume = () => setSpeechState('speaking');
-      utterance.onend = () => setSpeechState('idle');
-      utterance.onerror = () => setSpeechState('idle');
+      utterance.onend = () => {
+        cleanupSpeech();
+      };
+      utterance.onerror = (event) => {
+        console.error('Speech synthesis error:', event.error)
+        cleanupSpeech();
+      };
       
       synth.speak(utterance);
 
       if (timeLimit > 0) {
-        setTimeout(() => {
+        timerRef.current = setTimeout(() => {
           if (synth.speaking && utteranceRef.current === utterance) {
-            synth.cancel();
+            cleanupSpeech();
           }
         }, timeLimit * 60 * 1000);
       }
     }
   };
 
-  // Effect to clean up speech synthesis when the component unmounts
-  // or when the selected text changes, which should cancel any ongoing speech.
   useEffect(() => {
-    const synth = window.speechSynthesis;
-    // Reset state and cancel speech when text changes
-    setSpeechState('idle');
-    synth.cancel();
+    // When selected text changes, stop any ongoing speech.
+    cleanupSpeech();
+  }, [selectedText, cleanupSpeech]);
 
+  useEffect(() => {
+    // Cleanup on unmount
     return () => {
-      // Cleanup on unmount
-      synth.cancel();
+      cleanupSpeech();
     };
-  }, [selectedText]);
+  }, [cleanupSpeech]);
 
 
   return (
