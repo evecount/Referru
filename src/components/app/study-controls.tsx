@@ -16,15 +16,7 @@ interface StudyControlsProps {
 export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating }: StudyControlsProps): ReactElement {
   const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
   const [timeLimit, setTimeLimit] = useState<number>(0); // in minutes, 0 for no limit
-
-  const cleanupSpeech = () => {
-    const synth = window.speechSynthesis;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    synth.cancel();
-    setSpeechState('idle');
-  }
 
   const handlePlayPause = () => {
     const synth = window.speechSynthesis;
@@ -37,7 +29,8 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       synth.resume();
       setSpeechState('speaking');
     } else { // 'idle'
-      cleanupSpeech(); // Clean up any previous state
+      synth.cancel(); // Clean up any previous speech
+      
       const utterance = new SpeechSynthesisUtterance(selectedText);
       utteranceRef.current = utterance;
       
@@ -45,31 +38,33 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
       utterance.onpause = () => setSpeechState('paused');
       utterance.onresume = () => setSpeechState('speaking');
       utterance.onend = () => setSpeechState('idle');
+      utterance.onerror = () => setSpeechState('idle');
       
       synth.speak(utterance);
 
       if (timeLimit > 0) {
-        timerRef.current = setTimeout(() => {
-          synth.cancel();
-          setSpeechState('idle');
+        setTimeout(() => {
+          if (synth.speaking && utteranceRef.current === utterance) {
+            synth.cancel();
+          }
         }, timeLimit * 60 * 1000);
       }
     }
   };
 
-  // Reset speech state when selected text changes
+  // Effect to clean up speech synthesis when the component unmounts
+  // or when the selected text changes, which should cancel any ongoing speech.
   useEffect(() => {
-    cleanupSpeech();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedText]);
-  
-  // Cleanup on unmount
-  useEffect(() => {
+    const synth = window.speechSynthesis;
+    // Reset state and cancel speech when text changes
+    setSpeechState('idle');
+    synth.cancel();
+
     return () => {
-        cleanupSpeech();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      // Cleanup on unmount
+      synth.cancel();
+    };
+  }, [selectedText]);
 
 
   return (
