@@ -1,34 +1,33 @@
 
 'use client';
 
-import { useState, type ReactElement, useCallback, useEffect } from 'react';
-import { Loader2, AlertCircle, BookPlus } from 'lucide-react';
+import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
+import { Loader2, AlertCircle, BookPlus, Play, Pause, Rewind, FastForward } from 'lucide-react';
 import { Header } from '@/components/app/header';
 import { PdfLoader } from '@/components/app/pdf-loader';
-import { TextViewer } from '@/components/app/text-viewer';
-import { StudyControls } from '@/components/app/study-controls';
-import { FlashcardViewer } from '@/components/app/flashcard-viewer';
 import { useToast } from '@/hooks/use-toast';
 import { extractTextFromPDF } from '@/lib/pdf-parser';
-import { createFlashcardsAction } from './actions';
 import { useLocalStorage } from '@/hooks/use-local-storage';
-import type { FlashcardType } from '@/types';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { Slider } from '@/components/ui/slider';
 
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
-  const [selectedText, setSelectedText] = useState<string>('');
   const [isLoadingText, setIsLoadingText] = useState<boolean>(false);
-  const [isLoadingFlashcards, setIsLoadingFlashcards] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
-  const [flashcards, setFlashcards] = useLocalStorage<FlashcardType[]>('flashcards', []);
   const [isClient, setIsClient] = useState(false);
+  
+  // Speech Synthesis State
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackProgress, setPlaybackProgress] = useState(0);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   useEffect(() => {
     setIsClient(true);
   }, []);
-
 
   const { toast } = useToast();
 
@@ -36,7 +35,6 @@ export default function Home(): ReactElement {
     setIsLoadingText(true);
     setError('');
     setBookText('');
-    setSelectedText('');
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
@@ -53,57 +51,81 @@ export default function Home(): ReactElement {
     }
   };
 
-  const handleGenerateFlashcards = async (): Promise<void> => {
-    if (!selectedText.trim()) {
-      toast({
-        variant: 'destructive',
-        title: 'No text selected',
-        description: 'Please highlight a portion of the text to generate flashcards.',
-      });
-      return;
-    }
-    setIsLoadingFlashcards(true);
-    const result = await createFlashcardsAction(selectedText);
-
-    if ('error' in result) {
-      toast({
-        variant: 'destructive',
-        title: 'Generation Failed',
-        description: result.error,
-      });
-    } else {
-      setFlashcards(prev => [...result.reverse(), ...prev]);
-      toast({
-        title: 'Success!',
-        description: 'New flashcards have been added to your deck.',
-      });
-    }
-    setIsLoadingFlashcards(false);
-  };
-  
-  const handleSelectionChange = useCallback((selection: string) => {
-    setSelectedText(selection);
-  }, []);
-  
   const handleClearBook = () => {
-    setBookText('');
-    setFlashcards([]);
-    setSelectedText('');
-  }
-
-  const handlePlay = useCallback((text: string) => {
-    if (!text) return;
     const synth = window.speechSynthesis;
-    if (synth.speaking) {
+    if(synth.speaking) {
       synth.cancel();
     }
-    const utterance = new SpeechSynthesisUtterance(text);
-    synth.speak(utterance);
-  }, []);
+    setBookText('');
+    setIsPlaying(false);
+    setPlaybackProgress(0);
+    utteranceRef.current = null;
+  };
 
+  // Setup utterance and event listeners
+  useEffect(() => {
+    if (!isClient || !bookText) return;
+
+    const synth = window.speechSynthesis;
+    const utterance = new SpeechSynthesisUtterance(bookText);
+    utteranceRef.current = utterance;
+
+    const handleEnd = () => {
+      setIsPlaying(false);
+      setPlaybackProgress(100);
+    };
+
+    const handleError = (event: SpeechSynthesisErrorEvent) => {
+      console.error('Speech synthesis error:', event.error);
+      setError(`Speech error: ${event.error}`);
+      setIsPlaying(false);
+    };
+    
+    const handleBoundary = (event: SpeechSynthesisEvent) => {
+        if (event.name === 'word') {
+            const progress = (event.charIndex + event.charLength) / bookText.length * 100;
+            setPlaybackProgress(progress);
+        }
+    };
+
+    utterance.addEventListener('end', handleEnd);
+    utterance.addEventListener('error', handleError);
+    utterance.addEventListener('boundary', handleBoundary);
+    
+    // Cleanup
+    return () => {
+      utterance.removeEventListener('end', handleEnd);
+      utterance.removeEventListener('error', handleError);
+      utterance.removeEventListener('boundary', handleBoundary);
+      if (synth.speaking && synth.getVoices().length > 0) {
+        synth.cancel();
+      }
+    };
+  }, [isClient, bookText]);
+
+
+  const handlePlayPause = () => {
+    const synth = window.speechSynthesis;
+    if (!utteranceRef.current) return;
+    
+    if (isPlaying) {
+      synth.pause();
+    } else {
+      if (synth.paused) {
+        synth.resume();
+      } else {
+        // Reset progress if starting from the beginning
+        if (playbackProgress >= 100) {
+            setPlaybackProgress(0);
+        }
+        synth.speak(utteranceRef.current);
+      }
+    }
+    setIsPlaying(!isPlaying);
+  };
+  
   if (!isClient) {
-    // Render a loading state or null on the server to prevent hydration mismatch
-    return null;
+    return null; // Render nothing on the server to prevent hydration issues
   }
 
   return (
@@ -126,43 +148,35 @@ export default function Home(): ReactElement {
         {error && !isLoadingText && (
            <Alert variant="destructive" className="w-full">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Error Loading PDF</AlertTitle>
+            <AlertTitle>An Error Occurred</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
 
         {bookText && (
-          <div className="w-full flex flex-col gap-8">
-            <div className="flex justify-between items-start gap-4">
-              <StudyControls
-                selectedText={selectedText}
-                onGenerateFlashcards={handleGenerateFlashcards}
-                isGenerating={isLoadingFlashcards}
-                onPlay={handlePlay}
-              />
-               <Button variant="outline" onClick={handleClearBook} className="mt-6">
-                <BookPlus className="mr-2" /> Load New Textbook
-              </Button>
-            </div>
-            <TextViewer 
-              text={bookText} 
-              highlightText={selectedText}
-              onSelectionChange={handleSelectionChange}
-            />
-          </div>
-        )}
-
-        {flashcards.length > 0 && bookText && (
-          <div className="w-full flex flex-col gap-6">
-            <div className="relative">
-                <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                    <div className="w-full border-t border-border" />
-                </div>
-                <div className="relative flex justify-center">
-                    <span className="bg-background px-3 font-headline text-2xl font-medium text-primary">Your Flashcards</span>
-                </div>
-            </div>
-            <FlashcardViewer flashcards={flashcards} setFlashcards={setFlashcards} />
+          <div className="w-full flex flex-col gap-8 items-center">
+            <Card className="w-full max-w-2xl shadow-lg">
+                <CardContent className="p-6 flex flex-col items-center gap-4">
+                    <p className="font-headline text-2xl text-primary">Listen to Your Textbook</p>
+                    <div className="w-full flex items-center justify-center gap-4">
+                        <Button variant="ghost" size="icon" disabled>
+                            <Rewind className="h-6 w-6" />
+                        </Button>
+                        <Button variant="default" size="lg" onClick={handlePlayPause} className="w-24">
+                            {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8" />}
+                        </Button>
+                         <Button variant="ghost" size="icon" disabled>
+                            <FastForward className="h-6 w-6" />
+                        </Button>
+                    </div>
+                    <div className="w-full pt-2">
+                        <Progress value={playbackProgress} className="w-full" />
+                    </div>
+                </CardContent>
+            </Card>
+            <Button variant="outline" onClick={handleClearBook}>
+              <BookPlus className="mr-2" /> Load New Textbook
+            </Button>
           </div>
         )}
       </main>
