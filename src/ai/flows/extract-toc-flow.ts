@@ -9,7 +9,6 @@
  */
 
 import { ai } from '@/ai/genkit';
-import { TableOfContentsEntry } from '@/types';
 import { z } from 'zod';
 
 const ExtractTocInputSchema = z.object({
@@ -31,11 +30,20 @@ const tocPrompt = ai.definePrompt({
   input: { schema: ExtractTocInputSchema },
   output: { schema: ExtractTocOutputSchema },
   prompt: `
-    You are an expert at parsing document structures.
-    Your task is to find and extract the table of contents from the beginning of this textbook.
-    The table of contents might start with a heading like "Contents".
-    Extract each entry, including its number (e.g., "1.1", "Chapter 2").
-    Determine the nesting level of each entry. For example, "Chapter 1" would be level 0, "1.1 Introduction" would be level 1, "1.1.1" would be level 2.
+    You are an expert at parsing document structures from raw text.
+    Your task is to find and extract the table of contents from the beginning of this textbook text.
+    The table of contents might start with a heading like "Contents", "Table of Contents", or similar. It may also start immediately with chapter listings.
+    The text is extracted from a PDF and may contain formatting artifacts like extra spaces or inconsistent line breaks. You must be robust to this.
+    
+    Guidelines:
+    1. Scan the text to locate the beginning of the table of contents. Ignore any introductory text or forewords.
+    2. Extract each entry, including its full title and number (e.g., "1.1 Introduction", "Chapter 2", "A.1 Some notation").
+    3. Determine the nesting level (indentation) of each entry.
+        - Main chapters (e.g., "Chapter 1", "1 Introduction", "Appendix A") are level 0.
+        - Sub-sections (e.g., "1.1 History", "1.2 Overview") are level 1.
+        - Sub-sub-sections (e.g., "1.1.1 The first law", "2.3.4 Qubits") are level 2.
+    4. Ignore page numbers, which are often just numbers at the end of a line. The title is the text part.
+    5. Stop processing when you detect the main body of the book starts (e.g., a heading like "Introduction" or "Chapter 1" that is clearly not part of the ToC list itself).
 
     Text to process:
     ---
