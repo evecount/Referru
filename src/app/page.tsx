@@ -254,14 +254,25 @@ export default function Home(): ReactElement {
   const handleTocItemClick = useCallback((title: string) => {
     if (!textViewerRef.current) return;
 
-    const walker = document.createTreeWalker(textViewerRef.current, NodeFilter.SHOW_TEXT, null);
+    // Use a TreeWalker to efficiently find the text node.
+    const walker = document.createTreeWalker(
+      textViewerRef.current,
+      NodeFilter.SHOW_TEXT,
+      null
+    );
+
     let node;
-    while(node = walker.nextNode()) {
-        if(node.nodeValue && node.nodeValue.trim().startsWith(title)) {
-            (node.parentElement as HTMLElement)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            setIsTocSheetOpen(false); // Close mobile sheet on click
-            break;
+    while ((node = walker.nextNode())) {
+      // Check if the node's text content starts with the title.
+      // This is more robust than an exact match.
+      if (node.nodeValue && node.nodeValue.trim().startsWith(title)) {
+        const element = node.parentElement as HTMLElement;
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          setIsTocSheetOpen(false); // Close mobile sheet on click
         }
+        break; // Stop searching once found
+      }
     }
   }, []);
 
@@ -423,7 +434,3 @@ export default function Home(): ReactElement {
     </div>
   );
 }
-
-    
-
-    

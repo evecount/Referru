@@ -23,9 +23,9 @@ export const TextViewer = forwardRef<HTMLDivElement, TextViewerProps>(
 
         return (
             <Card className="h-full">
-                <ScrollArea className="h-[60vh] rounded-md" onMouseUp={handleMouseUp} ref={ref}>
+                <ScrollArea className="h-[60vh] rounded-md" onMouseUp={handleMouseUp} >
                     <CardContent className="p-6">
-                        <div className="font-body text-base leading-relaxed">
+                        <div className="font-body text-base leading-relaxed" ref={ref}>
                         {textLines.map((line, index) => (
                             <p key={index} className="mb-1">{line || ' '}</p>
                         ))}
