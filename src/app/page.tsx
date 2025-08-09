@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
@@ -19,17 +20,15 @@ export default function Home(): ReactElement {
   const [error, setError] = useState<string>('');
   const [isClient, setIsClient] = useState(false);
 
-  // Speech Synthesis State
+  // Audio state
+  const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [audioUrl, setAudioUrl] = useLocalStorage<string | null>('audioUrl', null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0);
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const synthRef = useRef<SpeechSynthesis | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     setIsClient(true);
-    if (typeof window !== 'undefined') {
-      synthRef.current = window.speechSynthesis;
-    }
   }, []);
 
   const { toast } = useToast();
@@ -38,6 +37,7 @@ export default function Home(): ReactElement {
     setIsLoadingText(true);
     setError('');
     setBookText('');
+    setAudioUrl(null); // Clear previous audio
     try {
       const extractedText = await extractTextFromPDF(source);
       setBookText(extractedText);
@@ -55,78 +55,65 @@ export default function Home(): ReactElement {
   };
 
   const handleClearBook = useCallback(() => {
-    const synth = synthRef.current;
-    if (synth?.speaking) {
-      synth.cancel();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
     }
     setBookText('');
+    setAudioUrl(null);
     setIsPlaying(false);
     setPlaybackProgress(0);
-    utteranceRef.current = null;
-  }, [setBookText]);
+  }, [setBookText, setAudioUrl]);
 
-  // Setup utterance and event listeners
+  const handleSynthesizeAudio = useCallback(async () => {
+    if (!bookText) return;
+    setIsSynthesizing(true);
+    setError('');
+    try {
+      const { media } = await textToSpeech(bookText);
+      setAudioUrl(media);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'An unknown error occurred.';
+      setError(`Failed to synthesize audio: ${message}`);
+       toast({
+        variant: 'destructive',
+        title: 'Audio Synthesis Error',
+        description: `Could not generate audio. ${message}`,
+      });
+    } finally {
+      setIsSynthesizing(false);
+    }
+  }, [bookText, setAudioUrl]);
+
+  // Effect to synthesize audio when bookText is available and audioUrl is not
   useEffect(() => {
-    if (!isClient || !bookText || !synthRef.current) return;
-    const synth = synthRef.current;
-
-    const utterance = new SpeechSynthesisUtterance(bookText);
-    utteranceRef.current = utterance;
-
-    const handleEnd = () => {
-      setIsPlaying(false);
-      setPlaybackProgress(100);
-    };
-
-    const handleError = (event: SpeechSynthesisErrorEvent) => {
-      console.error('Speech synthesis error:', event.error);
-      setError(`Speech error: ${event.error}`);
-      setIsPlaying(false);
-    };
-
-    const handleBoundary = (event: SpeechSynthesisEvent) => {
-      if (event.name === 'word' && utteranceRef.current) {
-        const progress = (event.charIndex + event.charLength) / (utteranceRef.current.text.length) * 100;
-        setPlaybackProgress(progress);
-      }
-    };
-
-    utterance.addEventListener('end', handleEnd);
-    utterance.addEventListener('error', handleError);
-    utterance.addEventListener('boundary', handleBoundary);
-
-    return () => {
-      utterance.removeEventListener('end', handleEnd);
-      utterance.removeEventListener('error', handleError);
-      utterance.removeEventListener('boundary', handleBoundary);
-      if (synth.speaking) {
-        synth.cancel();
-      }
-    };
-  }, [isClient, bookText]);
+    if (bookText && !audioUrl && !isSynthesizing && isClient) {
+      handleSynthesizeAudio();
+    }
+  }, [bookText, audioUrl, isSynthesizing, isClient, handleSynthesizeAudio]);
 
 
   const handlePlayPause = useCallback(() => {
-    const synth = synthRef.current;
-    if (!synth || !utteranceRef.current) return;
-
-    if (synth.speaking) {
-      if(synth.paused) {
-        synth.resume();
-        setIsPlaying(true);
-      } else {
-        synth.pause();
-        setIsPlaying(false);
-      }
+    if (!audioRef.current) return;
+    if (isPlaying) {
+      audioRef.current.pause();
     } else {
-      if (playbackProgress >= 100) {
-        setPlaybackProgress(0);
-      }
-      synth.speak(utteranceRef.current);
-      setIsPlaying(true);
+      audioRef.current.play();
     }
-  }, [playbackProgress]);
+    setIsPlaying(!isPlaying);
+  }, [isPlaying]);
 
+  const handleTimeUpdate = () => {
+    if (audioRef.current) {
+      const progress = (audioRef.current.currentTime / audioRef.current.duration) * 100;
+      setPlaybackProgress(progress);
+    }
+  };
+
+  const handleAudioEnded = () => {
+    setIsPlaying(false);
+    setPlaybackProgress(100);
+  };
 
   if (!isClient) {
     return null; // Render nothing on the server to prevent hydration issues
@@ -142,14 +129,14 @@ export default function Home(): ReactElement {
           </div>
         )}
 
-        {isLoadingText && (
+        {(isLoadingText || isSynthesizing) && (
           <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
             <Loader2 className="h-12 w-12 animate-spin text-primary" />
-            <p className="font-headline text-lg">Reading your textbook...</p>
+            <p className="font-headline text-lg">{isLoadingText ? 'Reading your textbook...' : 'Generating audio...'}</p>
           </div>
         )}
 
-        {error && !isLoadingText && (
+        {error && !(isLoadingText || isSynthesizing) && (
            <Alert variant="destructive" className="w-full">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>An Error Occurred</AlertTitle>
@@ -157,11 +144,20 @@ export default function Home(): ReactElement {
           </Alert>
         )}
 
-        {bookText && (
+        {bookText && !isSynthesizing && audioUrl && (
           <div className="w-full flex flex-col gap-8 items-center">
             <Card className="w-full max-w-2xl shadow-lg">
                 <CardContent className="p-6 flex flex-col items-center gap-4">
                     <p className="font-headline text-2xl text-primary">Listen to Your Textbook</p>
+                    <audio
+                        ref={audioRef}
+                        src={audioUrl}
+                        onTimeUpdate={handleTimeUpdate}
+                        onEnded={handleAudioEnded}
+                        onPlay={() => setIsPlaying(true)}
+                        onPause={() => setIsPlaying(false)}
+                        className="hidden"
+                    />
                     <div className="w-full flex items-center justify-center gap-4">
                         <Button variant="ghost" size="icon" disabled>
                             <Rewind className="h-6 w-6" />
