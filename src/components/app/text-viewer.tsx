@@ -7,10 +7,9 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 interface TextViewerProps {
   text: string;
   onSelectionChange: (selectedText: string) => void;
-  highlightedText: string;
 }
 
-export function TextViewer({ text, onSelectionChange, highlightedText }: TextViewerProps): ReactElement {
+export function TextViewer({ text, onSelectionChange }: TextViewerProps): ReactElement {
   const textRef = useRef<HTMLDivElement>(null);
 
   const handleSelection = (): void => {
@@ -19,6 +18,11 @@ export function TextViewer({ text, onSelectionChange, highlightedText }: TextVie
       onSelectionChange(selection.toString().trim());
     }
   };
+
+  const highlightedText = useMemo(() => {
+    const selection = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
+    return selection || '';
+  }, [text]);
 
   const content = useMemo(() => {
     if (!highlightedText) {

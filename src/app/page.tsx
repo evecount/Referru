@@ -110,8 +110,7 @@ export default function Home(): ReactElement {
             />
             <TextViewer 
               text={text} 
-              onSelectionChange={handleSelectionChange} 
-              highlightedText={selectedText}
+              onSelectionChange={handleSelectionChange}
             />
           </div>
         )}

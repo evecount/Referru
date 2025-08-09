@@ -17,7 +17,7 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
   const [timeLimit, setTimeLimit] = useState<number>(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Cleanup timer on component unmount
+  // Cleanup timer and speech on component unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) {
@@ -34,7 +34,7 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     const synth = window.speechSynthesis;
     if (!selectedText || !synth) return;
 
-    // Cancel any previous speech
+    // Cancel any previous speech synthesis
     if (synth.speaking) {
       synth.cancel();
     }
@@ -48,7 +48,9 @@ export function StudyControls({ selectedText, onGenerateFlashcards, isGenerating
     // Set a timeout to stop the speech if a time limit is selected
     if (timeLimit > 0) {
       timerRef.current = setTimeout(() => {
-        synth.cancel();
+        if (synth.speaking) {
+          synth.cancel();
+        }
       }, timeLimit * 60 * 1000);
     }
   };
