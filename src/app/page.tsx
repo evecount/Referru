@@ -18,6 +18,11 @@ import { TextViewer } from '@/components/app/text-viewer';
 import { StudyControls } from '@/components/app/study-controls';
 import { FlashcardViewer } from '@/components/app/flashcard-viewer';
 
+// We can use a reference to the pre-uploaded textbook.
+// In a real app, you might use a file from a public URL or a file management service.
+const PRELOADED_TEXTBOOK_PATH = '/home/user/studio/docs/quantum-computation-and-quantum-information-nielsen-chuang (2).pdf';
+
+
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
   const [isLoadingText, setIsLoadingText] = useState<boolean>(false);
@@ -36,16 +41,13 @@ export default function Home(): ReactElement {
   const [isGenerating, setIsGenerating] = useState(false);
   const [flashcards, setFlashcards] = useState<GenerateFlashcardsOutput | null>(null);
 
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
-
   const { toast } = useToast();
 
-  const handlePdfLoad = async (source: File | string): Promise<void> => {
+  const handlePdfLoad = useCallback(async (source: File | string): Promise<void> => {
     setIsLoadingText(true);
     setError('');
-    setBookText('');
+    // We keep the old text until the new one is loaded to avoid flicker
+    // setBookText(''); 
     setAudioUrl(null);
     setFlashcards(null);
     setSelectedText('');
@@ -63,7 +65,17 @@ export default function Home(): ReactElement {
     } finally {
       setIsLoadingText(false);
     }
-  };
+  }, [setBookText, setAudioUrl, toast]);
+  
+  
+  useEffect(() => {
+    setIsClient(true);
+    // Automatically load the pre-selected textbook if no text is currently loaded.
+    if (!bookText) {
+        handlePdfLoad(PRELOADED_TEXTBOOK_PATH);
+    }
+  }, []);
+
 
   const handleClearBook = useCallback(() => {
     if (audioRef.current) {
@@ -99,6 +111,7 @@ export default function Home(): ReactElement {
   }, [bookText, setAudioUrl, toast]);
 
   useEffect(() => {
+    // Only synthesize if we have book text, no audio, not already synthesizing, and on the client.
     if (bookText && !audioUrl && !isSynthesizing && isClient) {
       handleSynthesizeAudio();
     }
@@ -159,7 +172,18 @@ export default function Home(): ReactElement {
   }
 
   if (!isClient) {
-    return null;
+    // Render a static loading state on the server to prevent hydration errors.
+    return (
+       <div className="flex flex-col min-h-screen bg-background text-foreground">
+        <Header />
+         <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-7xl flex flex-col items-center gap-8">
+            <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
+              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              <p className="font-headline text-lg">Loading Textbook Ace...</p>
+            </div>
+         </main>
+      </div>
+    );
   }
 
   return (
@@ -168,7 +192,11 @@ export default function Home(): ReactElement {
       <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-7xl flex flex-col items-center gap-8">
         {!bookText && !isLoadingText && !error && (
           <div className="w-full pt-16 flex justify-center">
-            <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoadingText} />
+             {/* Show loader while preloading the default textbook */}
+             <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
+              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              <p className="font-headline text-lg">Loading your textbook...</p>
+            </div>
           </div>
         )}
 
