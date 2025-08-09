@@ -5,10 +5,21 @@ import * as pdfjs from 'pdfjs-dist';
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 export async function extractTextFromPDF(source: File | string): Promise<string> {
-  const getDocumentTask = pdfjs.getDocument(
-    // The CMapReaderFactory was a likely source of instability. Removing it.
-    typeof source === 'string' ? { url: source } : await source.arrayBuffer()
-  );
+  let pdfData: ArrayBuffer;
+
+  if (typeof source === 'string') {
+    // If the source is a string (URL), fetch the PDF and get its ArrayBuffer
+    const response = await fetch(source);
+    if (!response.ok) {
+        throw new Error(`Failed to fetch PDF from URL: ${response.statusText}`);
+    }
+    pdfData = await response.arrayBuffer();
+  } else {
+    // If the source is a File object, get its ArrayBuffer directly
+    pdfData = await source.arrayBuffer();
+  }
+
+  const getDocumentTask = pdfjs.getDocument(pdfData);
 
   const pdf = await getDocumentTask.promise;
   let fullText = '';
