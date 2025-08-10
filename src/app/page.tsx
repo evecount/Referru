@@ -190,6 +190,7 @@ function useStudySession() {
     handleGenerateFlashcards,
     handlePlayPauseAudio,
     isSpeaking,
+    isGeneratingAudio,
   };
 }
 
@@ -265,6 +266,7 @@ export default function StudyPage(): ReactElement {
     handleGenerateFlashcards,
     handlePlayPauseAudio,
     isSpeaking,
+    isGeneratingAudio,
   } = useStudySession();
 
   const handlePdfLoad = (source: File | string) => {
@@ -313,7 +315,7 @@ export default function StudyPage(): ReactElement {
       )}
 
       {/* Main Content */}
-      <main className={`flex-1 flex flex-col md:flex-row overflow-hidden ${isLoading ? 'opacity-50' : ''}`}>
+      <main className={`flex-1 flex flex-col md:flex-row overflow-hidden ${isLoading && currentText ? 'opacity-50' : ''}`}>
         <ScrollArea className="flex-1">
             <TextViewer text={currentText} title={currentSection ? `Pages ${currentSection.start}-${currentSection.end}` : ''} />
         </ScrollArea>
@@ -349,7 +351,7 @@ export default function StudyPage(): ReactElement {
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col justify-center items-center min-h-[120px]">
-                    {isGeneratingFlashcards ? (
+                    {isLoading && !flashcards ? (
                       <Loader2 className="w-8 h-8 text-primary animate-spin" />
                     ) : flashcards ? (
                       flashcards.length > 0 ? (
