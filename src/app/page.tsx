@@ -176,6 +176,7 @@ function useStudySession() {
   const handleGenerateFlashcards = async () => {
     if(!currentText || currentText.trim().length === 0) return;
     setIsGeneratingFlashcards(true);
+    setFlashcards(null);
     try {
       const generatedFlashcards = await generateFlashcards(currentText.substring(0, 30000));
       setFlashcards(generatedFlashcards);
@@ -406,7 +407,7 @@ export default function StudyPage(): ReactElement {
                       ) : (
                         <div className="text-center text-sm text-muted-foreground">
                           <p>No flashcards could be generated for this section.</p>
-                          <Button variant="outline" size="sm" className="mt-4" onClick={handleGenerateFlashcards}>Try Again</Button>
+                          <Button variant="link" size="sm" className="mt-2" onClick={handleGenerateFlashcards}>Try Again</Button>
                         </div>
                       )
                     ) : (
