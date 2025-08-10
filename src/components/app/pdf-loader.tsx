@@ -128,5 +128,3 @@ export function PdfLoader({ onPdfLoad, isLoading }: PdfLoaderProps): ReactElemen
     </Tabs>
   );
 }
-
-    
