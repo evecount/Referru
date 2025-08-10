@@ -1,8 +1,8 @@
 
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, ReactElement } from 'react';
-import { BookText, Bot, BrainCircuit, FileUp, Loader2, Play, ChevronLeft, ChevronRight, BookUp } from 'lucide-react';
+import { useState, useEffect, useCallback, ReactElement } from 'react';
+import { BookText, Bot, BrainCircuit, FileUp, Loader2, Play, ChevronLeft, ChevronRight, BookUp, Menu } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +23,8 @@ import {
   CarouselPrevious,
 } from "@/components/ui/carousel";
 import { useLocalStorage } from '@/hooks/use-local-storage';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
 type StudySession = {
   fullText: string;
@@ -167,7 +169,7 @@ function useStudySession() {
     if (tableOfContents.length > 0) {
         fetchChapterData();
     }
-  }, [selectedTocTitle]); // Removed session dependency to avoid re-triggering
+  }, [selectedTocTitle, setSession, toast]); 
 
   return {
     session,
@@ -196,9 +198,19 @@ export default function StudyPage(): ReactElement {
     setSelectedTocTitle,
     currentText 
   } = useStudySession();
+  const isMobile = useIsMobile();
+  const [isTocOpen, setIsTocOpen] = useState(false);
+
 
   const handlePdfLoad = (source: File | string) => {
     startNewSession(source);
+  };
+  
+  const handleTocSelect = (title: string) => {
+    setSelectedTocTitle(title);
+    if (isMobile) {
+      setIsTocOpen(false); // Close sheet on selection
+    }
   };
 
   const ActiveUICard = ({ title, children, icon, className = '' }: { title: string, children: React.ReactNode, icon: React.ReactNode, className?: string }) => (
@@ -211,6 +223,34 @@ export default function StudyPage(): ReactElement {
             {children}
         </CardContent>
     </Card>
+  );
+
+  const TableOfContents = ({ className = '' }: { className?: string }) => (
+    <div className={className}>
+      <h2 className="text-xl font-headline text-primary mb-4">Table of Contents</h2>
+      <ScrollArea className="flex-grow">
+        <nav>
+          <ul>
+            {session?.tableOfContents.map((item, index) => (
+              <li key={index} className="mb-1">
+                <Button
+                  variant={selectedTocTitle === item.title ? 'secondary' : 'ghost'}
+                  className={`w-full justify-start text-left h-auto py-2 pl-${2 + (item.level * 2)}`}
+                  onClick={() => handleTocSelect(item.title)}
+                >
+                  {item.title}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </ScrollArea>
+      <div className="pt-4 mt-4 border-t border-border">
+        <Button onClick={resetSession} variant="outline" className="w-full">
+          <BookUp className="mr-2 h-4 w-4" /> Load New Textbook
+        </Button>
+      </div>
+    </div>
   );
 
   if (!session) {
@@ -227,48 +267,43 @@ export default function StudyPage(): ReactElement {
     );
   }
 
-  const { tableOfContents, flashcards, audioSrc, fullText } = session;
+  const { flashcards, audioSrc, fullText } = session;
 
   return (
     <div className="flex h-screen bg-background text-foreground font-body">
-      {/* Sidebar */}
-      <aside className="w-80 border-r border-border flex flex-col p-4">
-        <h2 className="text-xl font-headline text-primary mb-4">Table of Contents</h2>
-        <ScrollArea className="flex-grow">
-          <nav>
-            <ul>
-              {tableOfContents.map((item, index) => (
-                <li key={index} className="mb-1">
-                  <Button
-                    variant={selectedTocTitle === item.title ? 'secondary' : 'ghost'}
-                    className={`w-full justify-start pl-${2 + (item.level * 2)}`}
-                    onClick={() => setSelectedTocTitle(item.title)}
-                  >
-                    {item.title}
+      {isMobile ? (
+         <Sheet open={isTocOpen} onOpenChange={setIsTocOpen}>
+            <header className="fixed top-0 left-0 right-0 flex items-center justify-between p-2 bg-background/80 backdrop-blur-sm border-b border-border z-10 md:hidden">
+              <SheetTrigger asChild>
+                  <Button variant="ghost" size="icon">
+                    <Menu className="h-6 w-6" />
+                    <span className="sr-only">Open Menu</span>
                   </Button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </ScrollArea>
-        <div className="pt-4 border-t border-border">
-          <Button onClick={resetSession} variant="outline" className="w-full">
-            <BookUp className="mr-2 h-4 w-4" /> Load New Textbook
-          </Button>
-        </div>
-      </aside>
+              </SheetTrigger>
+              <h1 className="text-lg font-headline text-primary truncate px-2">{selectedTocTitle || 'TextBook Ace'}</h1>
+               <div className="w-9 h-9"></div>
+            </header>
+            <SheetContent side="left" className="p-0 flex flex-col">
+              <TableOfContents className="p-4 flex flex-col flex-grow"/>
+            </SheetContent>
+         </Sheet>
+      ) : (
+        <aside className="w-80 border-r border-border flex flex-col p-4">
+          <TableOfContents className="flex flex-col flex-grow"/>
+        </aside>
+      )}
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col overflow-hidden">
-        <div className="flex-1 flex overflow-hidden">
+      <main className={`flex-1 flex flex-col overflow-hidden ${isMobile ? 'pt-14' : ''}`}>
+        <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
             <ScrollArea className="flex-1">
               <TextViewer text={currentText} title={selectedTocTitle || ''} fullText={fullText}/>
             </ScrollArea>
 
             {/* AI Tools Panel */}
-            <aside className="w-96 border-l border-border p-4 flex flex-col gap-4">
+            <aside className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border p-4 flex flex-col gap-4">
                 <h2 className="text-xl font-headline text-primary text-center">Study Tools</h2>
-                <div className="grid grid-rows-3 gap-4 flex-grow">
+                <div className="grid md:grid-rows-3 gap-4 flex-grow">
                   <ActiveUICard title="Summary" icon={<Bot />}>
                      <div className="h-full flex items-center justify-center">
                         {isLoading && loadingMessage.includes('audio') ? (
@@ -280,7 +315,7 @@ export default function StudyPage(): ReactElement {
                         )}
                     </div>
                   </ActiveUICard>
-                  <ActiveUICard title="Flashcards" icon={<BrainCircuit />} className="row-span-2">
+                  <ActiveUICard title="Flashcards" icon={<BrainCircuit />} className="md:row-span-2">
                      <div className="h-full flex items-center justify-center">
                         {isLoading && loadingMessage.includes('flashcards') ? (
                             <Loader2 className="w-8 h-8 text-primary animate-spin" />
