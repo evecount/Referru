@@ -1,3 +1,4 @@
+
 'use client';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
@@ -12,7 +13,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
  * @returns A promise that resolves to a PDFDocumentProxy object.
  */
 async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
-    // The simple proxy URL. This is a free, public proxy.
+    // This is a free, public proxy. In a production environment, you should host your own.
     const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
     
     // Use the proxy only for http/https URLs. Blob URLs are local and don't need it.
@@ -20,8 +21,9 @@ async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
 
     const loadingTask = pdfjs.getDocument({ 
         url: finalUrl,
-        CMapReaderFactory: null, // Basic CMapReader, can be customized
-        StandardFontDataFactory: null // Basic font data factory
+         // The following options are recommended for robustness
+        CMapReaderFactory: null, 
+        StandardFontDataFactory: null 
     });
     return loadingTask.promise;
 }
@@ -33,12 +35,17 @@ async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
  * @returns A promise that resolves to the number of pages.
  */
 export async function getPageCount(url: string): Promise<number> {
-    const pdf = await getPdfDocument(url);
-    const pageCount = pdf.numPages;
-    // Immediately destroy the document after getting the page count
-    // to free up memory. A new one will be created for text extraction.
-    await pdf.destroy();
-    return pageCount;
+    let pdf: PDFDocumentProxy | null = null;
+    try {
+        pdf = await getPdfDocument(url);
+        return pdf.numPages;
+    } finally {
+        // Immediately destroy the document after getting the page count
+        // to free up memory. A new one will be created for text extraction.
+        if (pdf) {
+            await pdf.destroy();
+        }
+    }
 }
 
 
@@ -51,33 +58,39 @@ export async function getPageCount(url: string): Promise<number> {
  */
 export async function extractTextFromPages(url: string, startPage: number, endPage: number): Promise<string> {
     
-    const pdf = await getPdfDocument(url);
-    
-    if (startPage < 1 || endPage > pdf.numPages || startPage > endPage) {
-        await pdf.destroy();
-        throw new Error('Invalid page range.');
-    }
+    let pdf: PDFDocumentProxy | null = null;
+    try {
+        pdf = await getPdfDocument(url);
+        
+        if (startPage < 1 || endPage > pdf.numPages || startPage > endPage) {
+            throw new Error('Invalid page range.');
+        }
 
-    const pagePromises: Promise<string>[] = [];
-    for (let i = startPage; i <= endPage; i++) {
-      pagePromises.push(
-        pdf.getPage(i).then(async (page) => {
-          try {
-            const textContent = await page.getTextContent();
-            return textContent.items.map(item => (item as TextItem).str).join(' ');
-          } finally {
-            page.cleanup();
-          }
-        }).catch(pageError => {
-           console.error(`Error processing page ${i}:`, pageError);
-           return ''; // Return empty string for pages that fail
-        })
-      );
+        const pagePromises: Promise<string>[] = [];
+        for (let i = startPage; i <= endPage; i++) {
+        pagePromises.push(
+            pdf.getPage(i).then(async (page) => {
+            try {
+                const textContent = await page.getTextContent();
+                // We use `map` on `textContent.items` which is an array of TextItem
+                return textContent.items.map(item => (item as TextItem).str).join(' ');
+            } finally {
+                // It's crucial to cleanup each page to release memory
+                page.cleanup();
+            }
+            }).catch(pageError => {
+            console.error(`Error processing page ${i}:`, pageError);
+            return ''; // Return empty string for pages that fail
+            })
+        );
+        }
+    
+        const pageTexts = await Promise.all(pagePromises);
+        return pageTexts.join('\n\n');
+
+    } finally {
+        if (pdf) {
+            await pdf.destroy();
+        }
     }
-  
-    const pageTexts = await Promise.all(pagePromises);
-    
-    await pdf.destroy();
-    
-    return pageTexts.join('\n\n');
 }

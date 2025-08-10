@@ -137,45 +137,63 @@ function useStudySession() {
   };
 
   useEffect(() => {
-    if (audioSrc && !isSpeaking && !isGeneratingAudio) {
-      const audio = new Audio(audioSrc);
-      audioRef.current = audio;
-      audio.play().catch(e => console.error("Audio play failed:", e));
-      setIsSpeaking(true);
-      audio.onended = () => setIsSpeaking(false);
-      audio.onpause = () => setIsSpeaking(false);
+    // This effect handles creating and managing the audio element.
+    if (audioSrc) {
+        const audio = new Audio(audioSrc);
+        audioRef.current = audio;
+
+        const playAudio = async () => {
+            try {
+                await audio.play();
+                setIsSpeaking(true);
+            } catch (e) {
+                console.error("Audio play failed:", e);
+                setIsSpeaking(false);
+            }
+        };
+        playAudio();
+
+        audio.onended = () => setIsSpeaking(false);
+        audio.onpause = () => setIsSpeaking(false); // Catches pauses from controls or other sources
+
+        return () => {
+            // Cleanup: pause audio and release the reference
+            audio.pause();
+            audioRef.current = null;
+        };
     }
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
-    };
-  }, [audioSrc, isSpeaking, isGeneratingAudio]);
+  }, [audioSrc]);
 
 
   const handlePlayPauseAudio = async () => {
-    if (isSpeaking) {
-      audioRef.current?.pause();
+    if (isSpeaking && audioRef.current) {
+      audioRef.current.pause();
       setIsSpeaking(false);
       return;
     }
 
-    if (audioSrc && audioRef.current) {
-      audioRef.current.play();
-      setIsSpeaking(true);
-      return;
+    // If audio is paused and we have a source, play it.
+    if (!isSpeaking && audioRef.current && audioRef.current.src) {
+       try {
+            await audioRef.current.play();
+            setIsSpeaking(true);
+        } catch (e) {
+            console.error("Audio replay failed:", e);
+        }
+       return;
     }
 
-    if(!currentText || currentText.trim().length === 0) return;
+    if(!currentText || currentText.trim().length === 0 || isGeneratingAudio) return;
 
     setIsGeneratingAudio(true);
+    setAudioSrc(null); // Clear previous audio
     try {
-      // Limit text to avoid overly long audio generation times/costs
       const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4800));
       setAudioSrc(generatedAudioSrc);
     } catch (e: any) {
       console.error(e);
       toast({ variant: 'destructive', title: 'Audio Generation Failed', description: e.message });
+      setAudioSrc(null);
     } finally {
       setIsGeneratingAudio(false);
     }
@@ -186,7 +204,6 @@ function useStudySession() {
     setIsGeneratingFlashcards(true);
     setFlashcards(null);
     try {
-      // Limit text to avoid overly long processing times/costs
       const generatedFlashcards = await generateFlashcards(currentText.substring(0, 30000));
       setFlashcards(generatedFlashcards);
       if(generatedFlashcards.length === 0) {
