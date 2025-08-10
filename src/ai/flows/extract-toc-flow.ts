@@ -30,9 +30,10 @@ const tocExtractionPrompt = ai.definePrompt({
   input: { schema: z.string() },
   output: { schema: TableOfContentsSchema },
   prompt: `
-    You are an expert at parsing document structures. Your task is to extract the table of contents from the provided text.
+    You are an expert at parsing document structures. Your task is to find, mirror, and extract the table of contents from the provided text verbatim.
 
-    Analyze the text to identify chapter titles, section headings, and sub-sections. Look for patterns like "Chapter 1: ...", "Section 2.A.", or lists of topics followed by page numbers.
+    Refer to the text to identify chapter titles, section headings, and sub-sections. Your output should be an exact reflection of the document's structure.
+    Look for common patterns like "Chapter 1: ...", "Section 2.A.", or lists of topics that indicate a table of contents.
 
     For each entry you find, determine its title and its nesting level.
     - Top-level entries (e.g., "Chapter 1: Introduction") should be level 1.
@@ -40,8 +41,8 @@ const tocExtractionPrompt = ai.definePrompt({
     - Deeper sub-sections should have incrementally higher levels (3, 4, etc.).
 
     Please adhere to the following rules:
-    - Do NOT include page numbers in the titles.
-    - Exclude entries that are clearly not part of the main content, such as "Contents", "Index", "Appendix", "List of Figures", or "Bibliography".
+    - Do NOT include page numbers in the titles. Just extract the title text.
+    - Exclude entries that are clearly not part of the main content structure, such as "Contents", "Index", "Appendix", "List of Figures", or "Bibliography".
     - If the document does not appear to have a structured table of contents, return an empty list of entries.
 
     Here is the text to analyze:
