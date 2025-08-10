@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, ReactElement, useRef } from 'react';
+import { useState, useEffect, ReactElement, useRef, useCallback } from 'react';
 import { Bot, BrainCircuit, BookUp, Loader2, Play, Pause, ArrowRight } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,7 @@ import {
 import { useLocalStorage } from '@/hooks/use-local-storage';
 
 type StudySession = {
-  pdfSource: string; // Always a URL (public or blob)
+  pdfSource: string; 
   pageCount: number;
 };
 
@@ -50,18 +50,18 @@ function useStudySession() {
   const startNewSession = async (pdfSource: File | string) => {
     setIsLoading(true);
     setError(null);
-    setSession(null);
     setCurrentText('');
     setCurrentSection(null);
     setFlashcards(null);
     setAudioSrc(null);
+    setSession(null);
 
     try {
       setLoadingMessage('Analyzing your textbook...');
       
       let sourceUrl: string;
+      // If it's a file, create a blob URL. If it's a string, use it directly.
       if (pdfSource instanceof File) {
-        // Blobs are temporary but stable for the session. Store the blob URL.
         sourceUrl = URL.createObjectURL(pdfSource);
       } else {
         sourceUrl = pdfSource;
@@ -70,7 +70,7 @@ function useStudySession() {
       const pageCount = await getPageCount(sourceUrl);
 
       if (pageCount === 0) {
-        throw new Error("Could not read the PDF. The file might be corrupted, empty, or in an unsupported format.");
+        throw new Error("Could not read the PDF. The file might be corrupted or empty.");
       }
       
       const initialSession: StudySession = { pdfSource: sourceUrl, pageCount };
@@ -115,12 +115,10 @@ function useStudySession() {
     }
   }
   
-  const resetSession = () => {
-    // Revoke the blob URL to free up memory if it was created for a file upload
-    if (session && session.pdfSource && session.pdfSource.startsWith('blob:')) {
+  const resetSession = useCallback(() => {
+    if (session && session.pdfSource.startsWith('blob:')) {
       URL.revokeObjectURL(session.pdfSource);
     }
-    // Reset all state to initial values
     setSession(null);
     setCurrentText('');
     setCurrentSection(null);
@@ -134,14 +132,12 @@ function useStudySession() {
       audioRef.current.pause();
       audioRef.current = null;
     }
-  };
+  }, [session, setSession]);
 
   useEffect(() => {
-    // This effect handles creating and managing the audio element.
     if (audioSrc) {
         const audio = new Audio(audioSrc);
         audioRef.current = audio;
-
         const playAudio = async () => {
             try {
                 await audio.play();
@@ -152,12 +148,9 @@ function useStudySession() {
             }
         };
         playAudio();
-
         audio.onended = () => setIsSpeaking(false);
-        audio.onpause = () => setIsSpeaking(false); // Catches pauses from controls or other sources
-
+        audio.onpause = () => setIsSpeaking(false);
         return () => {
-            // Cleanup: pause audio and release the reference
             audio.pause();
             audioRef.current = null;
         };
@@ -172,7 +165,6 @@ function useStudySession() {
       return;
     }
 
-    // If audio is paused and we have a source, play it.
     if (!isSpeaking && audioRef.current && audioRef.current.src) {
        try {
             await audioRef.current.play();
@@ -186,7 +178,7 @@ function useStudySession() {
     if(!currentText || currentText.trim().length === 0 || isGeneratingAudio) return;
 
     setIsGeneratingAudio(true);
-    setAudioSrc(null); // Clear previous audio
+    setAudioSrc(null);
     try {
       const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4800));
       setAudioSrc(generatedAudioSrc);
@@ -235,7 +227,6 @@ function useStudySession() {
     isSpeaking,
   };
 }
-
 
 function PageSelector({ pageCount, onSelect, isLoading }: { pageCount: number, onSelect: (start: number, end: number) => void, isLoading: boolean }) {
     const [startPage, setStartPage] = useState('1');
@@ -293,13 +284,34 @@ function PageSelector({ pageCount, onSelect, isLoading }: { pageCount: number, o
     )
 }
 
-export default function StudyPage(): ReactElement {
-  const { 
-    session, 
-    isLoading, 
-    loadingMessage, 
+function WelcomeScreen({ onPdfLoad, isLoading, loadingMessage, error }: { onPdfLoad: (source: File | string) => void, isLoading: boolean, loadingMessage: string, error: string | null }) {
+    return (
+        <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
+            <div className="text-center mb-8">
+                <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
+                <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
+            </div>
+            <PdfLoader onPdfLoad={onPdfLoad} isLoading={isLoading} />
+            {isLoading && <p className="mt-4 text-primary animate-pulse">{loadingMessage}</p>}
+            {error && (
+                <Card className="mt-4 w-full max-w-lg bg-destructive/10 border-destructive/50">
+                    <CardHeader>
+                        <CardTitle className="text-destructive">Error Processing PDF</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-destructive/90">{error}</p>
+                    </CardContent>
+                </Card>
+            )}
+        </main>
+    );
+}
+
+function StudyView({
+    session,
+    isLoading,
+    loadingMessage,
     error,
-    startNewSession, 
     resetSession,
     loadPageRange,
     currentText,
@@ -310,141 +322,145 @@ export default function StudyPage(): ReactElement {
     handlePlayPauseAudio,
     isSpeaking,
     isGeneratingAudio,
-  } = useStudySession();
-  
-  const handlePdfLoad = (source: File | string) => {
-    startNewSession(source);
-  };
-  
-  if (!session) {
+}: {
+    session: StudySession;
+    isLoading: boolean;
+    loadingMessage: string;
+    error: string | null;
+    resetSession: () => void;
+    loadPageRange: (start: number, end: number) => void;
+    currentText: string;
+    currentSection: { start: number; end: number } | null;
+    flashcards: FlashcardType[] | null;
+    handleGenerateFlashcards: () => void;
+    isGeneratingFlashcards: boolean;
+    handlePlayPauseAudio: () => void;
+    isSpeaking: boolean;
+    isGeneratingAudio: boolean;
+}) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
-        <div className="text-center mb-8">
-            <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
-            <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
+        <div className="flex flex-col h-screen bg-background text-foreground font-body">
+            <header className="flex items-center justify-between p-4 border-b border-border gap-4">
+                <div className="flex-1">
+                    <PageSelector pageCount={session.pageCount} onSelect={loadPageRange} isLoading={isLoading} />
+                </div>
+                <Button onClick={resetSession} variant="outline">
+                    <BookUp className="mr-2 h-4 w-4" /> Load New Textbook
+                </Button>
+            </header>
+
+            {isLoading && !currentText && (
+                <main className="flex-1 flex flex-col items-center justify-center text-center p-4">
+                    <Loader2 className="w-12 h-12 text-primary animate-spin mb-4" />
+                    <p className="text-lg text-primary">{loadingMessage}</p>
+                </main>
+            )}
+
+            {error && !currentText && (
+                <div className="p-4">
+                    <Card className="w-full bg-destructive/10 border-destructive/50">
+                        <CardHeader>
+                            <CardTitle className="text-destructive">Error Extracting Text</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <p className="text-destructive/90">{error}</p>
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
+
+            <main className={`flex-1 flex flex-col md:flex-row overflow-hidden ${isLoading && currentText ? 'opacity-50' : ''}`}>
+                <ScrollArea className="flex-1">
+                    <TextViewer text={currentText} title={currentSection ? `Pages ${currentSection.start}-${currentSection.end}` : ''} />
+                </ScrollArea>
+
+                <aside className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border p-4 flex flex-col gap-4">
+                    <h2 className="text-xl font-headline text-primary text-center">Study Tools</h2>
+                    
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-sm font-medium flex items-center gap-2">
+                                <Bot /> Read Aloud
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="flex justify-center items-center">
+                            <Button onClick={handlePlayPauseAudio} disabled={isLoading || !currentText} size="lg">
+                                {isGeneratingAudio ? (
+                                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                                ) : isSpeaking ? (
+                                    <Pause className="mr-2 h-5 w-5" />
+                                ) : (
+                                    <Play className="mr-2 h-5 w-5" />
+                                )}
+                                {isSpeaking ? 'Pause' : 'Read Aloud'}
+                            </Button>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-sm font-medium flex items-center gap-2">
+                                <BrainCircuit /> Flashcards
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="flex flex-col justify-center items-center min-h-[120px]">
+                            {isGeneratingFlashcards ? (
+                                <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                            ) : flashcards ? (
+                                flashcards.length > 0 ? (
+                                    <Carousel className="w-full max-w-xs">
+                                        <CarouselContent>
+                                            {flashcards.map((card, index) => (
+                                                <CarouselItem key={index}>
+                                                    <Card className="h-48 flex items-center justify-center p-6 text-center">
+                                                        <ScrollArea className="h-full w-full">
+                                                            <div className="flex flex-col justify-center h-full">
+                                                                <p className="font-semibold">{card.question}</p>
+                                                                <p className="text-muted-foreground mt-2">{card.answer}</p>
+                                                            </div>
+                                                        </ScrollArea>
+                                                    </Card>
+                                                </CarouselItem>
+                                            ))}
+                                        </CarouselContent>
+                                        <CarouselPrevious />
+                                        <CarouselNext />
+                                    </Carousel>
+                                ) : (
+                                    <div className="text-center text-sm text-muted-foreground">
+                                        <p>No flashcards could be generated for this section.</p>
+                                        <Button variant="link" size="sm" className="mt-2" onClick={handleGenerateFlashcards}>Try Again</Button>
+                                    </div>
+                                )
+                            ) : (
+                                <Button onClick={handleGenerateFlashcards} disabled={isLoading || !currentText}>
+                                    <BrainCircuit className="mr-2 h-4 w-4" />
+                                    Generate Flashcards
+                                </Button>
+                            )}
+                        </CardContent>
+                    </Card>
+                </aside>
+            </main>
         </div>
-        <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoading} />
-        {isLoading && <p className="mt-4 text-primary animate-pulse">{loadingMessage}</p>}
-        {error && (
-            <Card className="mt-4 w-full max-w-lg bg-destructive/10 border-destructive/50">
-                <CardHeader>
-                    <CardTitle className="text-destructive">Error Processing PDF</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <p className="text-destructive/90">{error}</p>
-                </CardContent>
-            </Card>
-        )}
-      </main>
+    );
+}
+
+export default function StudyPage(): ReactElement {
+  const studySessionProps = useStudySession();
+  
+  if (!studySessionProps.session) {
+    return (
+      <WelcomeScreen 
+        onPdfLoad={studySessionProps.startNewSession} 
+        isLoading={studySessionProps.isLoading}
+        loadingMessage={studySessionProps.loadingMessage}
+        error={studySessionProps.error}
+      />
     );
   }
 
-  return (
-    <div className="flex flex-col h-screen bg-background text-foreground font-body">
-      <header className="flex items-center justify-between p-4 border-b border-border gap-4">
-         <div className="flex-1">
-            <PageSelector pageCount={session.pageCount} onSelect={loadPageRange} isLoading={isLoading} />
-         </div>
-         <Button onClick={resetSession} variant="outline">
-            <BookUp className="mr-2 h-4 w-4" /> Load New Textbook
-         </Button>
-      </header>
-      
-      {isLoading && !currentText && (
-        <main className="flex-1 flex flex-col items-center justify-center text-center p-4">
-            <Loader2 className="w-12 h-12 text-primary animate-spin mb-4" />
-            <p className="text-lg text-primary">{loadingMessage}</p>
-        </main>
-      )}
-
-      {error && !currentText && (
-        <div className="p-4">
-          <Card className="w-full bg-destructive/10 border-destructive/50">
-              <CardHeader>
-                  <CardTitle className="text-destructive">Error Extracting Text</CardTitle>
-              </CardHeader>
-              <CardContent>
-                  <p className="text-destructive/90">{error}</p>
-              </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Main Content */}
-      <main className={`flex-1 flex flex-col md:flex-row overflow-hidden ${isLoading && currentText ? 'opacity-50' : ''}`}>
-        <ScrollArea className="flex-1">
-            <TextViewer text={currentText} title={currentSection ? `Pages ${currentSection.start}-${currentSection.end}` : ''} />
-        </ScrollArea>
-
-        {/* AI Tools Panel */}
-        <aside className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border p-4 flex flex-col gap-4">
-            <h2 className="text-xl font-headline text-primary text-center">Study Tools</h2>
-            
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        <Bot /> Read Aloud
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="flex justify-center items-center">
-                      <Button onClick={handlePlayPauseAudio} disabled={isLoading || !currentText} size="lg">
-                        {isGeneratingAudio ? (
-                          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                        ) : isSpeaking ? (
-                          <Pause className="mr-2 h-5 w-5" />
-                        ) : (
-                          <Play className="mr-2 h-5 w-5" />
-                        )}
-                        {isSpeaking ? 'Pause' : 'Read Aloud'}
-                      </Button>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        <BrainCircuit /> Flashcards
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col justify-center items-center min-h-[120px]">
-                    {isGeneratingFlashcards ? (
-                      <Loader2 className="w-8 h-8 text-primary animate-spin" />
-                    ) : flashcards ? (
-                      flashcards.length > 0 ? (
-                        <Carousel className="w-full max-w-xs">
-                            <CarouselContent>
-                              {flashcards.map((card, index) => (
-                                <CarouselItem key={index}>
-                                    <Card className="h-48 flex items-center justify-center p-6 text-center">
-                                        <ScrollArea className="h-full w-full">
-                                          <div className="flex flex-col justify-center h-full">
-                                            <p className="font-semibold">{card.question}</p>
-                                            <p className="text-muted-foreground mt-2">{card.answer}</p>
-                                          </div>
-                                        </ScrollArea>
-                                    </Card>
-                                </CarouselItem>
-                              ))}
-                            </CarouselContent>
-                            <CarouselPrevious />
-                            <CarouselNext />
-                          </Carousel>
-                      ) : (
-                        <div className="text-center text-sm text-muted-foreground">
-                          <p>No flashcards could be generated for this section.</p>
-                          <Button variant="link" size="sm" className="mt-2" onClick={handleGenerateFlashcards}>Try Again</Button>
-                        </div>
-                      )
-                    ) : (
-                      <Button onClick={handleGenerateFlashcards} disabled={isLoading || !currentText}>
-                        <BrainCircuit className="mr-2 h-4 w-4" />
-                        Generate Flashcards
-                      </Button>
-                    )}
-                </CardContent>
-            </Card>
-        </aside>
-      </main>
-    </div>
-  );
+  return <StudyView {...studySessionProps} session={studySessionProps.session} />;
 }
+
+    
