@@ -30,15 +30,21 @@ const tocExtractionPrompt = ai.definePrompt({
   input: { schema: z.string() },
   output: { schema: TableOfContentsSchema },
   prompt: `
-    Extract the table of contents from the following textbook text.
-    Identify all major chapters, sections, and subsections.
-    For each entry, determine its title and its indentation level.
-    Top-level entries (like chapters) should be level 1.
-    Subsections should have increasing levels (2, 3, etc.).
-    Do not include page numbers.
-    Ignore appendices, indexes, and other non-content sections.
+    You are an expert at parsing document structures. Your task is to extract the table of contents from the provided text.
 
-    Here is the text:
+    Analyze the text to identify chapter titles, section headings, and sub-sections. Look for patterns like "Chapter 1: ...", "Section 2.A.", or lists of topics followed by page numbers.
+
+    For each entry you find, determine its title and its nesting level.
+    - Top-level entries (e.g., "Chapter 1: Introduction") should be level 1.
+    - Sub-sections within a chapter (e.g., "1.1 What is Science?") should be level 2.
+    - Deeper sub-sections should have incrementally higher levels (3, 4, etc.).
+
+    Please adhere to the following rules:
+    - Do NOT include page numbers in the titles.
+    - Exclude entries that are clearly not part of the main content, such as "Contents", "Index", "Appendix", "List of Figures", or "Bibliography".
+    - If the document does not appear to have a structured table of contents, return an empty list of entries.
+
+    Here is the text to analyze:
     ---
     {{{input}}}
     ---
@@ -52,8 +58,8 @@ const tocExtractionFlow = ai.defineFlow(
     outputSchema: TableOfContentsSchema,
   },
   async (text) => {
-    // ToC is usually at the beginning of the book, so limit the input text
-    const llmResponse = await tocExtractionPrompt(text.substring(0, 30000)); 
+    // ToC is usually at the beginning of the book, so limit the input text for efficiency.
+    const llmResponse = await tocExtractionPrompt(text.substring(0, 40000));
     return llmResponse.output || { entries: [] };
   }
 );

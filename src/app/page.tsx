@@ -46,7 +46,7 @@ function useStudySession() {
   const [audioSrc, setAudioSrc] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
-  const [hasGeneratedAudio, setHasGeneratedAudio] = useState(false);
+  const [hasGeneratedAudio, setHasGeneratedAudio] = useLocalStorage('hasGeneratedAudio', false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const startNewSession = async (pdfSource: File | string) => {
@@ -63,8 +63,8 @@ function useStudySession() {
       setLoadingMessage('Reading your textbook...');
       const extractedText = await extractTextFromPDF(pdfSource);
 
-      if (!extractedText) {
-        throw new Error("Could not extract text from the PDF. It might be empty or corrupted.");
+      if (!extractedText || extractedText.trim().length < 100) {
+        throw new Error("Could not extract enough text from the PDF. It might be empty, corrupted, or an image-based PDF.");
       }
       setFullText(extractedText);
 
@@ -72,7 +72,7 @@ function useStudySession() {
       const toc = await extractTableOfContents(extractedText);
 
       if (toc.length === 0) {
-        throw new Error("Could not generate a Table of Contents. The document might not have a clear structure.");
+         throw new Error("Could not generate a Table of Contents. The document might have a non-standard format or lack a clear structure.");
       }
       
       const initialSession: StudySession = { tableOfContents: toc };
@@ -97,6 +97,7 @@ function useStudySession() {
   };
   
   const resetSession = () => {
+    // Clear state
     setSession(null);
     setFullText(null);
     setSelectedTocTitle(null);
@@ -105,15 +106,18 @@ function useStudySession() {
     setAudioSrc(null);
     setIsSpeaking(false);
     setHasGeneratedAudio(false);
-    // Clear from localStorage
-    window.localStorage.removeItem('studySession');
-    window.localStorage.removeItem('studyFullText');
-    window.localStorage.removeItem('selectedTocTitle');
-    window.localStorage.removeItem('flashcards');
+    
+    // Clear from localStorage via the hook
+    // This will trigger updates in other tabs/windows
+    useLocalStorage('studySession', null)[1](null);
+    useLocalStorage('studyFullText', null)[1](null);
+    useLocalStorage('selectedTocTitle', null)[1](null);
+    useLocalStorage('flashcards', null)[1](null);
+    useLocalStorage('hasGeneratedAudio', false)[1](false);
   };
 
   const currentText = useMemo(() => {
-    if (!fullText || !session || !selectedTocTitle) {
+    if (!fullText || !session?.tableOfContents || !selectedTocTitle) {
       if (session) return 'Welcome! Select a chapter to start.';
       return '';
     }
@@ -123,23 +127,27 @@ function useStudySession() {
     if (entryIndex === -1) return "Chapter not found.";
 
     const entry = toc[entryIndex];
-    // This title matching can be brittle. A more robust solution might involve
-    // fuzzy matching or character-level analysis if titles have variations.
+    
+    // This function needs to be robust to find the title in the text.
+    // It will look for the title as a whole phrase, ignoring case and leading/trailing whitespace around it.
     const findTitleIndex = (text: string, titleToFind: string, searchFrom = 0): number => {
-        // Escape special regex characters from the title string
+        // Escape special regex characters from the title string.
         const escapedTitle = titleToFind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        // Create a regex that is more lenient about surrounding whitespace and case
-        const regex = new RegExp(escapedTitle, 'i');
+        // Create a regex that matches the title, allowing for flexible whitespace and being case-insensitive.
+        // It looks for the title potentially preceded by newlines and followed by newlines.
+        const regex = new RegExp(`[\\s\\n]${escapedTitle}[\\s\\n]`, 'i');
         
         const subtext = text.substring(searchFrom);
         const match = subtext.search(regex);
         
-        return match !== -1 ? match + searchFrom : -1;
+        // Add 1 to the match index to account for the initial whitespace/newline in the regex pattern.
+        return match !== -1 ? match + searchFrom + 1 : -1;
     }
 
     let startIndex = findTitleIndex(fullText, entry.title);
+    
     if (startIndex === -1) {
-        return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
+        return `Could not find the beginning of the chapter "${entry.title}" in the text. The document's text may not match the extracted table of contents.`;
     }
     
     // Find the start of the next section to determine the end of the current one
@@ -152,6 +160,7 @@ function useStudySession() {
       // A more robust way to find the end is to look for the next chapter,
       // regardless of its level, that isn't a sub-chapter of the current one.
       if (nextEntry.level <= entry.level) {
+          // Start searching for the next title *after* the start of the current one.
           const nextTitleIndex = findTitleIndex(fullText, nextEntry.title, startIndex + entry.title.length);
           if (nextTitleIndex !== -1) {
               endIndex = nextTitleIndex;
@@ -166,7 +175,6 @@ function useStudySession() {
   
   // Effect to reset AI features when the text changes
   useEffect(() => {
-    // Reset AI features for the new section
     setFlashcards(null);
     setAudioSrc(null);
     setIsSpeaking(false);
@@ -175,7 +183,7 @@ function useStudySession() {
         audioRef.current.pause();
         audioRef.current = null;
     }
-  }, [currentText]); // This effect now correctly depends on the memoized `currentText`
+  }, [currentText]);
 
   const handlePlayPauseAudio = async () => {
     if (isSpeaking) {
@@ -190,12 +198,13 @@ function useStudySession() {
       return;
     }
 
-    if(!currentText) return;
+    if(!currentText || currentText.trim().length === 0) return;
 
     setIsGeneratingAudio(true);
     setLoadingMessage('Generating audio...');
     try {
-      const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4500));
+      // Use a substring to avoid TTS limits, focusing on the start of the chapter.
+      const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4800));
       setAudioSrc(generatedAudioSrc);
       setHasGeneratedAudio(true);
     } catch (e: any) {
@@ -215,9 +224,8 @@ function useStudySession() {
       audio.play().catch(e => console.error("Audio play failed:", e));
       setIsSpeaking(true);
       audio.onended = () => setIsSpeaking(false);
-      audio.onpause = () => setIsSpeaking(false); // Catches pause from controls or end
+      audio.onpause = () => setIsSpeaking(false);
     }
-    // Cleanup function
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
@@ -227,10 +235,11 @@ function useStudySession() {
 
 
   const handleGenerateFlashcards = async () => {
-    if(!currentText) return;
+    if(!currentText || currentText.trim().length === 0) return;
     setIsGeneratingFlashcards(true);
     setLoadingMessage('Generating flashcards...');
     try {
+      // Use a substring to avoid LLM context limits, focusing on the core chapter text.
       const generatedFlashcards = await generateFlashcards(currentText.substring(0, 30000));
       setFlashcards(generatedFlashcards);
       if(generatedFlashcards.length === 0) {
@@ -306,7 +315,7 @@ export default function StudyPage(): ReactElement {
         <nav>
           <ul>
             {session?.tableOfContents.map((item, index) => (
-              <li key={index} className="mb-1">
+              <li key={`${item.title}-${index}`} className="mb-1">
                 <Button
                   variant={selectedTocTitle === item.title ? 'secondary' : 'ghost'}
                   className={`w-full justify-start text-left h-auto py-2 pl-${2 + (item.level * 2)}`}
@@ -350,7 +359,7 @@ export default function StudyPage(): ReactElement {
         </div>
         <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoading} />
         {isLoading && <p className="mt-4 text-primary animate-pulse">{loadingMessage}</p>}
-        {error && <p className="mt-4 text-destructive">{error}</p>}
+        {error && <p className="mt-4 text-destructive text-center max-w-md">{error}</p>}
       </main>
     );
   }
@@ -401,7 +410,7 @@ export default function StudyPage(): ReactElement {
                     </CardHeader>
                     <CardContent className="flex justify-center items-center">
                          <Button onClick={handlePlayPauseAudio} disabled={isLoading || !currentText} size="lg">
-                            {isLoading && loadingMessage.includes('audio') ? (
+                            {isGeneratingAudio ? (
                               <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                             ) : isSpeaking ? (
                               <Pause className="mr-2 h-5 w-5" />
@@ -414,7 +423,7 @@ export default function StudyPage(): ReactElement {
                 </Card>
 
                 {/* Step 2: Flashcards (Conditional) */}
-                <div className={`transition-opacity duration-500 ${hasGeneratedAudio ? 'opacity-100' : 'opacity-20 pointer-events-none'}`}>
+                <div className={`transition-opacity duration-500 ${hasGeneratedAudio ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
                    <Card>
                        <CardHeader>
                            <CardTitle className="text-sm font-medium flex items-center gap-2">
@@ -422,7 +431,7 @@ export default function StudyPage(): ReactElement {
                            </CardTitle>
                        </CardHeader>
                        <CardContent className="flex flex-col justify-center items-center min-h-[120px]">
-                           {isLoading && loadingMessage.includes('flashcards') ? (
+                           {isGeneratingFlashcards ? (
                               <Loader2 className="w-8 h-8 text-primary animate-spin" />
                            ) : flashcards ? (
                               flashcards.length > 0 ? (
@@ -465,5 +474,3 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
-
-    
