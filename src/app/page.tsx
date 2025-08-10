@@ -17,7 +17,7 @@ import { extractTextFromPDF } from '@/lib/pdf-parser';
 import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
 import type { TableOfContentsEntry } from '@/types';
 
-const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang.pdf';
+const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang (2).pdf';
 
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
