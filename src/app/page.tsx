@@ -102,20 +102,54 @@ function useStudySession() {
   };
 
   const findTextForTocEntry = (fullText: string, toc: TableOfContentsEntry[], title: string): string => {
-    const entryIndex = toc.findIndex(entry => entry.title === title);
+    const entryIndex = toc.findIndex(e => e.title === title);
     if (entryIndex === -1) return "Chapter not found.";
-
-    const entry = toc[entryIndex];
-    // Find the starting position of the current chapter's title
-    const startIndex = fullText.indexOf(entry.title);
-    if (startIndex === -1) return "Could not find the beginning of the chapter.";
     
-    // Find the starting position of the next chapter's title to determine the end
+    const entry = toc[entryIndex];
+
+    // This function attempts to find a sequence of words in the text, allowing for some "slop" (e.g., newlines, spaces)
+    const findTitleIndex = (text: string, titleToFind: string, searchFrom = 0): number => {
+      // Normalize titles by removing punctuation and extra spaces.
+      const words = titleToFind.split(/\s+/).filter(Boolean);
+      let currentIndex = searchFrom;
+      let firstWordIndex = -1;
+
+      for (let i = 0; i < words.length; i++) {
+        const word = words[i];
+        // Create a regex to find the word, ignoring case, allowing for variations.
+        const regex = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const matchIndex = text.substring(currentIndex).search(regex);
+
+        if (matchIndex === -1) return -1; // Word not found
+
+        currentIndex += matchIndex;
+
+        if (i === 0) {
+          firstWordIndex = currentIndex;
+        }
+        
+        // If it's not the last word, move index past the found word.
+        if (i < words.length - 1) {
+            currentIndex += word.length;
+        }
+      }
+      return firstWordIndex;
+    }
+
+    const startIndex = findTitleIndex(fullText, entry.title);
+    if (startIndex === -1) {
+        // Fallback to simpler search if fuzzy search fails
+        const simpleIndex = fullText.toLowerCase().indexOf(entry.title.toLowerCase());
+        if(simpleIndex === -1) return "Could not find the beginning of the chapter in the text.";
+        return fullText.substring(simpleIndex, simpleIndex + 200); // return a snippet
+    }
+    
     const nextEntry = toc[entryIndex + 1];
     let endIndex = fullText.length;
+    
     if (nextEntry) {
-      // Search for the next title starting from *after* the current title
-      const nextTitleIndex = fullText.indexOf(nextEntry.title, startIndex + entry.title.length);
+      // Start searching for the next chapter title *after* the current one.
+      const nextTitleIndex = findTitleIndex(fullText, nextEntry.title, startIndex + entry.title.length);
       if (nextTitleIndex !== -1) {
         endIndex = nextTitleIndex;
       }
@@ -169,6 +203,7 @@ function useStudySession() {
     if (tableOfContents.length > 0) {
         fetchChapterData();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTocTitle, setSession, toast]); 
 
   return {
@@ -345,3 +380,5 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
+
+    
