@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview A Genkit flow for converting text to speech.
@@ -33,53 +34,53 @@ async function toWav(
   });
 }
 
-export async function textToSpeech(text: string): Promise<string> {
-  const ttsFlow = ai.defineFlow(
-    {
-      name: 'ttsFlow',
-      inputSchema: z.string(),
-      outputSchema: z.string(),
-    },
-    async (text) => {
-      // Chunk the text to avoid hitting character limits
-      const CHUNK_SIZE = 4500; // Leave a buffer
-      const chunks: string[] = [];
-      for (let i = 0; i < text.length; i += CHUNK_SIZE) {
-        chunks.push(text.substring(i, i + CHUNK_SIZE));
-      }
+const ttsFlow = ai.defineFlow(
+  {
+    name: 'ttsFlow',
+    inputSchema: z.string(),
+    outputSchema: z.string(),
+  },
+  async (text) => {
+    // Chunk the text to avoid hitting character limits
+    const CHUNK_SIZE = 4500; // Leave a buffer
+    const chunks: string[] = [];
+    for (let i = 0; i < text.length; i += CHUNK_SIZE) {
+      chunks.push(text.substring(i, i + CHUNK_SIZE));
+    }
 
-      const audioBuffers: Buffer[] = [];
+    const audioBuffers: Buffer[] = [];
 
-      for (const chunk of chunks) {
-        const { media } = await ai.generate({
-          model: googleAI.model('gemini-2.5-flash-preview-tts'),
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'Algenib' },
-              },
+    for (const chunk of chunks) {
+      const { media } = await ai.generate({
+        model: googleAI.model('gemini-2.5-flash-preview-tts'),
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: 'Algenib' },
             },
           },
-          prompt: chunk,
-        });
+        },
+        prompt: chunk,
+      });
 
-        if (!media) {
-          throw new Error('TTS service failed to return audio for a chunk.');
-        }
-
-        const audioBuffer = Buffer.from(
-          media.url.substring(media.url.indexOf(',') + 1),
-          'base64'
-        );
-        audioBuffers.push(audioBuffer);
+      if (!media) {
+        throw new Error('TTS service failed to return audio for a chunk.');
       }
 
-      const combinedPcm = Buffer.concat(audioBuffers);
-      const wavData = await toWav(combinedPcm);
-      return 'data:audio/wav;base64,' + wavData;
+      const audioBuffer = Buffer.from(
+        media.url.substring(media.url.indexOf(',') + 1),
+        'base64'
+      );
+      audioBuffers.push(audioBuffer);
     }
-  );
 
+    const combinedPcm = Buffer.concat(audioBuffers);
+    const wavData = await toWav(combinedPcm);
+    return 'data:audio/wav;base64,' + wavData;
+  }
+);
+
+export async function textToSpeech(text: string): Promise<string> {
   return ttsFlow(text);
 }

@@ -24,38 +24,40 @@ const FlashcardsSchema = z.object({
   flashcards: z.array(FlashcardSchema),
 });
 
+
+const flashcardFlow = ai.defineFlow(
+  {
+    name: 'flashcardFlow',
+    inputSchema: z.string(),
+    outputSchema: FlashcardsSchema,
+  },
+  async (text) => {
+    const prompt = `
+      You are an expert in creating educational content.
+      Based on the following text, generate a set of 5-10 flashcards to help a student learn this material.
+      Each flashcard should have a clear, concise question and a corresponding answer.
+      Focus on the most important concepts, definitions, and facts in the text.
+
+      Text to process:
+      ---
+      ${text}
+      ---
+    `;
+
+    const llmResponse = await ai.generate({
+      prompt: prompt,
+      output: {
+        schema: FlashcardsSchema,
+      },
+    });
+
+    return llmResponse.output || { flashcards: [] };
+  }
+);
+
+
 // The main exported function that UIs will call
 export async function generateFlashcards(text: string): Promise<FlashcardType[]> {
-  const flashcardFlow = ai.defineFlow(
-    {
-      name: 'flashcardFlow',
-      inputSchema: z.string(),
-      outputSchema: FlashcardsSchema,
-    },
-    async (text) => {
-      const prompt = `
-        You are an expert in creating educational content.
-        Based on the following text, generate a set of 5-10 flashcards to help a student learn this material.
-        Each flashcard should have a clear, concise question and a corresponding answer.
-        Focus on the most important concepts, definitions, and facts in the text.
-
-        Text to process:
-        ---
-        ${text}
-        ---
-      `;
-
-      const llmResponse = await ai.generate({
-        prompt: prompt,
-        output: {
-          schema: FlashcardsSchema,
-        },
-      });
-
-      return llmResponse.output || { flashcards: [] };
-    }
-  );
-
   const result = await flashcardFlow(text);
   return result.flashcards;
 }
