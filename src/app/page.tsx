@@ -25,7 +25,7 @@ import {
 import { useLocalStorage } from '@/hooks/use-local-storage';
 
 type StudySession = {
-  pdfSource: string; // Now always a URL or blob URL
+  pdfSource: string;
   pageCount: number;
 };
 
@@ -61,7 +61,6 @@ function useStudySession() {
       
       let sourceUrl: string;
       if (pdfSource instanceof File) {
-        // Create a blob URL for files, which is stable for the session
         sourceUrl = URL.createObjectURL(pdfSource);
       } else {
         sourceUrl = pdfSource;
@@ -128,9 +127,12 @@ function useStudySession() {
     setIsSpeaking(false);
     setIsGeneratingAudio(false);
     setIsGeneratingFlashcards(false);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
   };
 
-  // Effect to handle playing audio when src is ready
   useEffect(() => {
     if (audioSrc && !isSpeaking && !isGeneratingAudio) {
       const audio = new Audio(audioSrc);
@@ -224,7 +226,6 @@ function PageSelector({ pageCount, onSelect, isLoading }: { pageCount: number, o
         const end = parseInt(endPage, 10);
 
         if(isNaN(start) || isNaN(end) || start <= 0 || end > pageCount || start > end) {
-            // Basic validation
             toast({ variant: "destructive", title: "Invalid Page Range", description: "Please enter a valid page range." });
             return;
         }
@@ -425,3 +426,5 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
+
+    
