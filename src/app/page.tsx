@@ -30,7 +30,6 @@ type StudySession = {
   tableOfContents: TableOfContentsEntry[];
 };
 
-// Custom hook to manage the study session state
 function useStudySession() {
   const { toast } = useToast();
   const [session, setSession] = useLocalStorage<StudySession | null>('studySession', null);
@@ -64,21 +63,20 @@ function useStudySession() {
       const extractedText = await extractTextFromPDF(pdfSource);
 
       if (!extractedText || extractedText.trim().length < 100) {
-        throw new Error("Could not extract enough text from the PDF. It might be empty, corrupted, or an image-based PDF.");
+        setLoadingMessage('Text extraction was limited. Trying visual analysis...');
       }
       setFullText(extractedText);
 
       setLoadingMessage('Analyzing the structure...');
       let toc = await extractTableOfContents(extractedText);
 
-      // If text-based ToC fails, try visual analysis (OCR)
       if (!toc || toc.length === 0) {
         setLoadingMessage('Standard analysis failed. Trying visual analysis (OCR)...');
         const visualToc = await extractTocViaOcr(pdfSource);
-        if(visualToc && visualToc.length > 0) {
+        if (visualToc && visualToc.length > 0) {
           toc = visualToc;
         } else {
-          throw new Error("Could not generate a Table of Contents. The document might have a non-standard format, lack a clear structure, or be a scanned PDF that is difficult to read.");
+          throw new Error("Could not extract a Table of Contents. The document might have a non-standard format, lack a clear structure, or be a scanned PDF that is difficult to read.");
         }
       }
       
@@ -90,6 +88,7 @@ function useStudySession() {
       console.error(e);
       const errorMessage = e.message || 'An unknown error occurred during processing.';
       setError(errorMessage);
+      toast({ variant: "destructive", title: "Error Processing PDF", description: errorMessage, duration: 10000 });
       setSession(null);
       setFullText(null);
     } finally {
@@ -109,62 +108,69 @@ function useStudySession() {
     setHasGeneratedAudio(false);
   };
 
-  const findTextForTocEntry = useCallback((text: string, toc: TableOfContentsEntry[], title: string) => {
-      if (!text || !toc || !title) return "";
-      const entryIndex = toc.findIndex(e => e.title === title);
-      if (entryIndex === -1) return "Chapter not found.";
-      const entry = toc[entryIndex];
-      
-      // This function needs to be robust. Escape special regex characters from the title.
-      const escapeRegExp = (string:string) => string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const escapedTitle = escapeRegExp(entry.title);
-
-      // Look for the title as a standalone line or heading.
-      // The regex looks for the title surrounded by newlines, or at the start/end of the text.
-      // It's case-insensitive.
-      const titleRegex = new RegExp(`(^|\\n)\\s*${escapedTitle}\\s*(\\n|$)`, 'i');
-      const match = text.match(titleRegex);
-      
-      let startIndex = match ? text.indexOf(match[0]) : -1;
-      
-      if (startIndex === -1) {
-          // Fallback: If the regex fails, try a simple indexOf.
-          startIndex = text.toLowerCase().indexOf(entry.title.toLowerCase());
-          if (startIndex === -1) {
-            return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
-          }
-      }
-      
-      let endIndex = text.length;
-      let nextEntryIndex = entryIndex + 1;
-      
-      // Find the start of the next chapter at the same or higher level to determine the end of the current chapter.
-      while(nextEntryIndex < toc.length) {
-        const nextEntry = toc[nextEntryIndex];
-        if (nextEntry.level <= entry.level) {
-            const escapedNextTitle = escapeRegExp(nextEntry.title);
-            const nextTitleRegex = new RegExp(`(^|\\n)\\s*${escapedNextTitle}\\s*(\\n|$)`, 'i');
-            const nextMatch = text.substring(startIndex + match![0].length).match(nextTitleRegex);
-            
-            if (nextMatch) {
-                endIndex = startIndex + match![0].length + text.substring(startIndex + match![0].length).indexOf(nextMatch[0]);
-                break;
-            }
+  const findTextForTocEntry = useCallback((text: string, toc: TableOfContentsEntry[], title: string): string => {
+    if (!text || !toc || toc.length === 0 || !title) return "";
+  
+    const entryIndex = toc.findIndex(e => e.title === title);
+    if (entryIndex === -1) return "Chapter not found.";
+  
+    const entry = toc[entryIndex];
+    
+    const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    
+    // Function to find the starting index of a title
+    const findTitleIndex = (content: string, titleToFind: string): number => {
+        const escapedTitle = escapeRegExp(titleToFind);
+        // Regex to find the title as a whole line, possibly with some whitespace.
+        // It should handle different line endings.
+        const titleRegex = new RegExp(`(^|\\r?\\n)\\s*${escapedTitle}\\s*(\\r?\\n|$)`, 'i');
+        const match = content.match(titleRegex);
+        
+        if (match) {
+            // Return the index of the start of the match
+            return content.indexOf(match[0]);
         }
-        nextEntryIndex++;
+        
+        // Fallback to a simple, case-insensitive search if regex fails
+        return content.toLowerCase().indexOf(titleToFind.toLowerCase());
+    };
+  
+    const startIndex = findTitleIndex(text, entry.title);
+  
+    if (startIndex === -1) {
+      return `Could not find the beginning of the chapter "${entry.title}" in the text. The content might be structured in an unexpected way.`;
+    }
+  
+    let endIndex = text.length;
+    let nextEntryIndex = entryIndex + 1;
+  
+    // Find the start of the next chapter at the same or higher level to determine the end.
+    while (nextEntryIndex < toc.length) {
+      const nextEntry = toc[nextEntryIndex];
+      // We are looking for the next significant section
+      if (nextEntry.level <= entry.level) {
+        const nextStartIndex = findTitleIndex(text.substring(startIndex + 1), nextEntry.title);
+        if (nextStartIndex !== -1) {
+          endIndex = startIndex + 1 + nextStartIndex;
+          break; // Found the boundary
+        }
       }
-
-      return text.substring(startIndex, endIndex);
+      nextEntryIndex++;
+    }
+  
+    return text.substring(startIndex, endIndex).trim();
   }, []);
+
 
   const currentText = useMemo(() => {
     if (!fullText || !session?.tableOfContents || !selectedTocTitle) {
       return '';
     }
     return findTextForTocEntry(fullText, session.tableOfContents, selectedTocTitle);
-  }, [fullText, session, selectedTocTitle, findTextForTocEntry]);
+  }, [fullText, session?.tableOfContents, selectedTocTitle, findTextForTocEntry]);
   
   useEffect(() => {
+    // Reset AI-generated content when the chapter changes
     setFlashcards(null);
     setAudioSrc(null);
     setIsSpeaking(false);
@@ -173,7 +179,7 @@ function useStudySession() {
         audioRef.current.pause();
         audioRef.current = null;
     }
-  }, [selectedTocTitle, setFlashcards, setHasGeneratedAudio]); // Depend on selectedTocTitle to reset state
+  }, [selectedTocTitle, setFlashcards, setHasGeneratedAudio]);
 
   const handlePlayPauseAudio = async () => {
     if (isSpeaking) {
@@ -206,7 +212,7 @@ function useStudySession() {
   };
 
   useEffect(() => {
-    if (audioSrc && !isSpeaking && isGeneratingAudio === false) {
+    if (audioSrc && !isSpeaking && !isGeneratingAudio) {
       const audio = new Audio(audioSrc);
       audioRef.current = audio;
       audio.play().catch(e => console.error("Audio play failed:", e));
@@ -251,7 +257,6 @@ function useStudySession() {
     selectedTocTitle,
     setSelectedTocTitle,
     currentText,
-    fullText,
     flashcards,
     handleGenerateFlashcards,
     handlePlayPauseAudio,
@@ -261,7 +266,6 @@ function useStudySession() {
 }
 
 
-// Main App Component
 export default function StudyPage(): ReactElement {
   const { 
     session, 
@@ -273,7 +277,6 @@ export default function StudyPage(): ReactElement {
     selectedTocTitle,
     setSelectedTocTitle,
     currentText,
-    fullText,
     flashcards,
     handleGenerateFlashcards,
     handlePlayPauseAudio,
@@ -331,7 +334,7 @@ export default function StudyPage(): ReactElement {
     );
   }
 
-  if (!session || !fullText) {
+  if (!session) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
         <div className="text-center mb-8">

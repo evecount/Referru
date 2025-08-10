@@ -10,7 +10,7 @@ import type { TableOfContentsEntry } from '@/types';
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 async function renderPageToImage(page: PDFPageProxy): Promise<string> {
-    const viewport = page.getViewport({ scale: 2 }); // Higher scale for better OCR quality
+    const viewport = page.getViewport({ scale: 1.5 }); // Scale for good quality
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     canvas.height = viewport.height;
@@ -26,7 +26,7 @@ async function renderPageToImage(page: PDFPageProxy): Promise<string> {
     };
 
     await page.render(renderContext).promise;
-    return canvas.toDataURL('image/jpeg', 0.9); // Use JPEG for smaller size
+    return canvas.toDataURL('image/jpeg');
 }
 
 
@@ -40,8 +40,6 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
     let loadingTask: ReturnType<typeof getDocument>;
 
     if (typeof source === 'string') {
-        // To avoid CORS issues in the browser, we tell pdf.js to use a proxy.
-        // This is a simple, free CORS proxy that can be used for development.
         const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
         loadingTask = pdfjs.getDocument({ url: proxyUrl + source, CMapReaderFactory: null, StandardFontDataFactory: null });
     } else {
@@ -97,7 +95,7 @@ export async function extractTocViaOcr(source: File | string): Promise<TableOfCo
     }
 
     const pdf: PDFDocumentProxy = await loadingTask.promise;
-    const maxPagesToScan = Math.min(5, pdf.numPages); // Scan first 5 pages max
+    const maxPagesToScan = Math.min(10, pdf.numPages); // Scan first 10 pages max
     let combinedToc: TableOfContentsEntry[] = [];
 
     for (let i = 1; i <= maxPagesToScan; i++) {
@@ -123,10 +121,10 @@ export async function extractTocViaOcr(source: File | string): Promise<TableOfCo
     if (combinedToc.length > 0) {
       const uniqueTitles = new Set();
       combinedToc = combinedToc.filter(entry => {
-        if(uniqueTitles.has(entry.title)){
+        if(uniqueTitles.has(entry.title.toLowerCase().trim())){
           return false;
         }
-        uniqueTitles.add(entry.title);
+        uniqueTitles.add(entry.title.toLowerCase().trim());
         return true;
       })
     }

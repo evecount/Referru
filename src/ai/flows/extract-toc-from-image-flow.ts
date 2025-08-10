@@ -35,7 +35,7 @@ const tocImageExtractionPrompt = ai.definePrompt({
   output: { schema: TableOfContentsSchema },
   prompt: `
     You are an expert OCR (Optical Character Recognition) engine specializing in document structures.
-    Your task is to visually analyze the provided image of a document page and extract its primary navigational structure. This could be labeled "Contents", "Table of Contents", "Chapters", or something similar.
+    Your task is to visually analyze the provided image of a document page and extract its primary navigational structure. This could be labeled "Contents", "Table of Contents", "Chapters", "Sections", or something similar.
     The table of contents might be spread across multiple pages, so just extract what you see on this single page.
 
     Look for visual cues like chapter titles, section headings, sub-sections, and page numbers aligned in a list format.
