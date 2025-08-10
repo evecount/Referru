@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, useCallback, ReactElement, useRef } from 'react';
+import { useState, useEffect, ReactElement, useRef } from 'react';
 import { Bot, BrainCircuit, BookUp, Menu, Loader2, Play, Pause } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -117,25 +117,29 @@ function useStudySession() {
     const entry = toc[entryIndex];
     const findTitleIndex = (text: string, titleToFind: string, searchFrom = 0): number => {
       const words = titleToFind.split(/\\s+/).filter(Boolean);
+      if (words.length === 0) return -1;
       let currentIndex = searchFrom;
       let firstWordIndex = -1;
       for (let i = 0; i < words.length; i++) {
-        const word = words[i];
-        const regex = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-        const matchIndex = text.substring(currentIndex).search(regex);
-        if (matchIndex === -1) return -1;
-        currentIndex += matchIndex;
-        if (i === 0) firstWordIndex = currentIndex;
-        if (i < words.length - 1) currentIndex += word.length;
+        const word = words[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`(?<=\\s|^)${word}(?=\\s|$)`, 'i');
+        const subtext = text.substring(currentIndex);
+        const match = subtext.search(regex);
+        if (match === -1) return -1;
+        
+        const matchIndex = currentIndex + match;
+        if (i === 0) firstWordIndex = matchIndex;
+        currentIndex = matchIndex + subtext.substring(match).match(regex)![0].length;
       }
       return firstWordIndex;
     }
 
-    const startIndex = findTitleIndex(fullText, entry.title);
+    let startIndex = findTitleIndex(fullText, entry.title);
     if (startIndex === -1) {
+        // Fallback for titles that might be inside other words or have weird formatting
         const simpleIndex = fullText.toLowerCase().indexOf(entry.title.toLowerCase());
-        if(simpleIndex === -1) return "Could not find the beginning of the chapter in the text.";
-        return fullText.substring(simpleIndex, simpleIndex + 200);
+        if (simpleIndex === -1) return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
+        startIndex = simpleIndex;
     }
     
     const nextEntry = toc[entryIndex + 1];
@@ -179,21 +183,18 @@ function useStudySession() {
       return;
     }
 
-    // If we have audio, just play it
     if (audioSrc && audioRef.current) {
       audioRef.current.play();
       setIsSpeaking(true);
       return;
     }
 
-    // Otherwise, generate it
     setIsGeneratingAudio(true);
     setLoadingMessage('Generating audio...');
     try {
       const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4500));
       setAudioSrc(generatedAudioSrc);
-      setHasGeneratedAudio(true); // Mark that audio has been generated
-      // The audio element will be created and played via a new effect
+      setHasGeneratedAudio(true); 
     } catch (e: any) {
       console.error(e);
       toast({ variant: 'destructive', title: 'Audio Generation Failed', description: e.message });
@@ -203,7 +204,6 @@ function useStudySession() {
     }
   };
 
-  // Effect to play audio once the source is set
   useEffect(() => {
     if (audioSrc && !audioRef.current) {
       const audio = new Audio(audioSrc);
@@ -386,7 +386,7 @@ export default function StudyPage(): ReactElement {
                 </Card>
 
                 {/* Step 2: Flashcards (Conditional) */}
-                <div className={`transition-opacity duration-500 ${hasGeneratedAudio ? 'opacity-100' : 'opacity-20 pointer-events-none'}`}>
+                <div className={`transition-opacity duration-500 ${hasGeneratedAudio ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
                    <Card>
                        <CardHeader>
                            <CardTitle className="text-sm font-medium flex items-center gap-2">
