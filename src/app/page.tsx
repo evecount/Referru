@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
-import { extractTextFromPDF } from '@/lib/pdf-parser';
+import { extractTextFromPDF, extractTocViaOcr } from '@/lib/pdf-parser';
 import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
 import { generateFlashcards } from '@/ai/flows/flashcard-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
@@ -69,21 +69,29 @@ function useStudySession() {
       setFullText(extractedText);
 
       setLoadingMessage('Analyzing the structure...');
-      const toc = await extractTableOfContents(extractedText);
+      let toc = await extractTableOfContents(extractedText);
 
+      // If text-based ToC fails, try visual analysis (OCR)
       if (toc.length === 0) {
-         throw new Error("Could not generate a Table of Contents. The document might have a non-standard format or lack a clear structure.");
+        const visualToc = await extractTocViaOcr(pdfSource, () => {
+          setLoadingMessage('Standard analysis failed. Trying visual analysis (OCR)...');
+        });
+        if(visualToc && visualToc.length > 0) {
+          toc = visualToc;
+        } else {
+          throw new Error("Could not generate a Table of Contents. The document might have a non-standard format, lack a clear structure, or be a scanned PDF that is difficult to read.");
+        }
       }
       
       const initialSession: StudySession = { tableOfContents: toc };
       setSession(initialSession);
-      setSelectedTocTitle(toc[0]?.title); // Select the first chapter by default
+      setSelectedTocTitle(toc[0]?.title);
 
     } catch (e: any) {
       console.error(e);
       const errorMessage = e.message || 'An unknown error occurred during processing.';
       setError(errorMessage);
-      setSession(null); // Clear session on error
+      setSession(null);
       setFullText(null);
     } finally {
       setIsLoading(false);
@@ -92,7 +100,6 @@ function useStudySession() {
   };
   
   const resetSession = () => {
-    // Clear state
     setSession(null);
     setFullText(null);
     setSelectedTocTitle(null);
@@ -101,74 +108,52 @@ function useStudySession() {
     setAudioSrc(null);
     setIsSpeaking(false);
     setHasGeneratedAudio(false);
-    
-    // Clear from localStorage via the hook
-    // This will trigger updates in other tabs/windows
-    useLocalStorage('studySession', null)[1](null);
-    useLocalStorage('studyFullText', null)[1](null);
-    useLocalStorage('selectedTocTitle', null)[1](null);
-    useLocalStorage('flashcards', null)[1](null);
-    useLocalStorage('hasGeneratedAudio', false)[1](false);
   };
+
+  const findTextForTocEntry = useCallback((text: string, toc: TableOfContentsEntry[], title: string) => {
+      const entryIndex = toc.findIndex(e => e.title === title);
+      if (entryIndex === -1) return "Chapter not found.";
+      const entry = toc[entryIndex];
+      
+      const findTitleIndex = (textToSearch: string, titleToFind: string, searchFrom = 0): number => {
+          const escapedTitle = titleToFind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const regex = new RegExp(`[\\s\\n]${escapedTitle}[\\s\\n]`, 'i');
+          const subtext = textToSearch.substring(searchFrom);
+          const match = subtext.search(regex);
+          return match !== -1 ? match + searchFrom + 1 : -1;
+      }
+
+      let startIndex = findTitleIndex(text, entry.title);
+      
+      if (startIndex === -1) {
+          return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
+      }
+      
+      let endIndex = text.length;
+      let nextEntryIndex = entryIndex + 1;
+      
+      while(nextEntryIndex < toc.length) {
+        const nextEntry = toc[nextEntryIndex];
+        if (nextEntry.level <= entry.level) {
+            const nextTitleIndex = findTitleIndex(text, nextEntry.title, startIndex + entry.title.length);
+            if (nextTitleIndex !== -1) {
+                endIndex = nextTitleIndex;
+                break;
+            }
+        }
+        nextEntryIndex++;
+      }
+
+      return text.substring(startIndex, endIndex);
+  }, []);
 
   const currentText = useMemo(() => {
     if (!fullText || !session?.tableOfContents || !selectedTocTitle) {
-      if (session) return 'Welcome! Select a chapter to start.';
       return '';
     }
-    
-    const toc = session.tableOfContents;
-    const entryIndex = toc.findIndex(e => e.title === selectedTocTitle);
-    if (entryIndex === -1) return "Chapter not found.";
-
-    const entry = toc[entryIndex];
-    
-    // This function needs to be robust to find the title in the text.
-    // It will look for the title as a whole phrase, ignoring case and leading/trailing whitespace around it.
-    const findTitleIndex = (text: string, titleToFind: string, searchFrom = 0): number => {
-        // Escape special regex characters from the title string.
-        const escapedTitle = titleToFind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        // Create a regex that matches the title, allowing for flexible whitespace and being case-insensitive.
-        // It looks for the title potentially preceded by newlines and followed by newlines.
-        const regex = new RegExp(`[\\s\\n]${escapedTitle}[\\s\\n]`, 'i');
-        
-        const subtext = text.substring(searchFrom);
-        const match = subtext.search(regex);
-        
-        // Add 1 to the match index to account for the initial whitespace/newline in the regex pattern.
-        return match !== -1 ? match + searchFrom + 1 : -1;
-    }
-
-    let startIndex = findTitleIndex(fullText, entry.title);
-    
-    if (startIndex === -1) {
-        return `Could not find the beginning of the chapter "${entry.title}" in the text. The document's text may not match the extracted table of contents.`;
-    }
-    
-    // Find the start of the next section to determine the end of the current one
-    let endIndex = fullText.length;
-    let nextEntryIndex = entryIndex + 1;
-    
-    // Look for the next entry in the ToC that is at the same level or higher
-    while(nextEntryIndex < toc.length) {
-      const nextEntry = toc[nextEntryIndex];
-      // A more robust way to find the end is to look for the next chapter,
-      // regardless of its level, that isn't a sub-chapter of the current one.
-      if (nextEntry.level <= entry.level) {
-          // Start searching for the next title *after* the start of the current one.
-          const nextTitleIndex = findTitleIndex(fullText, nextEntry.title, startIndex + entry.title.length);
-          if (nextTitleIndex !== -1) {
-              endIndex = nextTitleIndex;
-              break; // Found the next boundary, so we can stop.
-          }
-      }
-      nextEntryIndex++;
-    }
-
-    return fullText.substring(startIndex, endIndex);
-  }, [fullText, session, selectedTocTitle]);
+    return findTextForTocEntry(fullText, session.tableOfContents, selectedTocTitle);
+  }, [fullText, session, selectedTocTitle, findTextForTocEntry]);
   
-  // Effect to reset AI features when the text changes
   useEffect(() => {
     setFlashcards(null);
     setAudioSrc(null);
@@ -198,7 +183,6 @@ function useStudySession() {
     setIsGeneratingAudio(true);
     setLoadingMessage('Generating audio...');
     try {
-      // Use a substring to avoid TTS limits, focusing on the start of the chapter.
       const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4800));
       setAudioSrc(generatedAudioSrc);
       setHasGeneratedAudio(true);
@@ -211,7 +195,6 @@ function useStudySession() {
     }
   };
 
-  // Effect to play audio once the source is set
   useEffect(() => {
     if (audioSrc && !isSpeaking && isGeneratingAudio === false) {
       const audio = new Audio(audioSrc);
@@ -234,7 +217,6 @@ function useStudySession() {
     setIsGeneratingFlashcards(true);
     setLoadingMessage('Generating flashcards...');
     try {
-      // Use a substring to avoid LLM context limits, focusing on the core chapter text.
       const generatedFlashcards = await generateFlashcards(currentText.substring(0, 30000));
       setFlashcards(generatedFlashcards);
       if(generatedFlashcards.length === 0) {
@@ -299,7 +281,7 @@ export default function StudyPage(): ReactElement {
   const handleTocSelect = (title: string) => {
     setSelectedTocTitle(title);
     if (isMobile) {
-      setIsTocOpen(false); // Close sheet on selection
+      setIsTocOpen(false);
     }
   };
 
@@ -332,14 +314,8 @@ export default function StudyPage(): ReactElement {
   );
 
   if (!hasMounted) {
-    // Render a placeholder or loader on the server and initial client render
-    // to avoid hydration mismatch.
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
-        <div className="text-center mb-8">
-            <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
-            <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
-        </div>
         <Loader2 className="h-12 w-12 text-primary animate-spin" />
       </main>
     );
@@ -398,14 +374,13 @@ export default function StudyPage(): ReactElement {
       <main className={`flex-1 flex flex-col overflow-hidden ${isMobile ? 'pt-14' : ''}`}>
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
             <ScrollArea className="flex-1">
-              <TextViewer text={currentText} title={selectedTocTitle || ''} fullText={fullText || ''}/>
+              <TextViewer text={currentText} title={selectedTocTitle || ''} />
             </ScrollArea>
 
             {/* AI Tools Panel */}
             <aside className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border p-4 flex flex-col gap-4">
                 <h2 className="text-xl font-headline text-primary text-center">Study Tools</h2>
                 
-                {/* Step 1: Read Aloud */}
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-sm font-medium flex items-center gap-2">
@@ -426,7 +401,6 @@ export default function StudyPage(): ReactElement {
                     </CardContent>
                 </Card>
 
-                {/* Step 2: Flashcards (Conditional) */}
                 <div className={`transition-opacity duration-500 ${hasGeneratedAudio ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
                    <Card>
                        <CardHeader>

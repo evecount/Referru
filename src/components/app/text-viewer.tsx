@@ -7,13 +7,12 @@ import type { ReactElement } from 'react';
 interface TextViewerProps {
   text: string;
   title: string;
-  fullText: string;
 }
 
-export function TextViewer({ text, title, fullText }: TextViewerProps): ReactElement {
+export function TextViewer({ text, title }: TextViewerProps): ReactElement {
 
   const content = text;
-  const showWelcome = !text && !!fullText;
+  const showWelcome = !text && !title;
 
   return (
     <div className="p-8 flex-grow prose prose-lg max-w-none">
