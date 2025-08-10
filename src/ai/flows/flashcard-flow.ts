@@ -24,14 +24,11 @@ const FlashcardsSchema = z.object({
   flashcards: z.array(FlashcardSchema),
 });
 
-const flashcardFlow = ai.defineFlow(
-  {
-    name: 'flashcardFlow',
-    inputSchema: z.string(),
-    outputSchema: FlashcardsSchema,
-  },
-  async (text) => {
-    const prompt = `
+const flashcardPrompt = ai.definePrompt({
+    name: 'flashcardPrompt',
+    input: { schema: z.string() },
+    output: { schema: FlashcardsSchema },
+    prompt: `
       You are an expert in creating educational content.
       Based on the following text, generate a set of 5-10 flashcards to help a student learn this material.
       Each flashcard should have a clear, concise question and a corresponding answer.
@@ -39,17 +36,19 @@ const flashcardFlow = ai.defineFlow(
 
       Text to process:
       ---
-      ${text}
+      {{{input}}}
       ---
-    `;
+    `,
+});
 
-    const llmResponse = await ai.generate({
-      prompt: prompt,
-      output: {
-        schema: FlashcardsSchema,
-      },
-    });
-
+const flashcardFlow = ai.defineFlow(
+  {
+    name: 'flashcardFlow',
+    inputSchema: z.string(),
+    outputSchema: FlashcardsSchema,
+  },
+  async (text) => {
+    const llmResponse = await flashcardPrompt(text);
     return llmResponse.output || { flashcards: [] };
   }
 );
