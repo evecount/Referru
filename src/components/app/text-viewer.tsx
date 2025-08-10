@@ -1,3 +1,4 @@
+
 'use client';
 
 import { BookOpen } from 'lucide-react';
@@ -11,7 +12,7 @@ interface TextViewerProps {
 
 export function TextViewer({ text, title, fullText }: TextViewerProps): ReactElement {
 
-  const content = text || fullText;
+  const content = text;
   const showWelcome = !text && !!fullText;
 
   return (
@@ -28,10 +29,12 @@ export function TextViewer({ text, title, fullText }: TextViewerProps): ReactEle
         <>
             {title && <h1 className="font-headline text-3xl text-primary">{title}</h1>}
             <div className="text-foreground leading-relaxed whitespace-pre-wrap font-body">
-              {content}
+              {content ? content : "Select a section to begin reading."}
             </div>
         </>
       )}
     </div>
   );
 }
+
+    

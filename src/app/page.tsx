@@ -1,246 +1,312 @@
+
 'use client';
 
-import { useState, type ReactElement, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Loader2, AlertCircle, Menu, X, Settings, BookUp } from 'lucide-react';
+import { useState, useEffect, useMemo, useCallback, ReactElement } from 'react';
+import { BookText, Bot, BrainCircuit, FileUp, Loader2, Play, ChevronLeft, ChevronRight, BookUp } from 'lucide-react';
 
-import { Header } from '@/components/app/header';
-import { TableOfContents } from '@/components/app/table-of-contents';
-import { TextViewer } from '@/components/app/text-viewer';
-import { StudyControls } from '@/components/app/study-controls';
 import { Button } from '@/components/ui/button';
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
-import { useLocalStorage } from '@/hooks/use-local-storage';
-
 import { extractTextFromPDF } from '@/lib/pdf-parser';
 import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
-import type { TableOfContentsEntry } from '@/types';
+import { generateFlashcards } from '@/ai/flows/flashcard-flow';
+import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
+import type { FlashcardType, TableOfContentsEntry } from '@/types';
 import { PdfLoader } from '@/components/app/pdf-loader';
+import { TextViewer } from '@/components/app/text-viewer';
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from "@/components/ui/carousel";
+import { useLocalStorage } from '@/hooks/use-local-storage';
 
+type StudySession = {
+  fullText: string;
+  tableOfContents: TableOfContentsEntry[];
+  flashcards: FlashcardType[];
+  audioSrc: string | null;
+};
 
-export default function Home(): ReactElement {
-  const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
-  const [tableOfContents, setTableOfContents] = useLocalStorage<TableOfContentsEntry[]>('tableOfContents', []);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [loadingStatus, setLoadingStatus] = useState('');
-  const [error, setError] = useState<string>('');
-  const [isTocOpen, setIsTocOpen] = useState<boolean>(true);
-  const [isClient, setIsClient] = useState(false);
-  const [selectedText, setSelectedText] = useState<string>('');
-  const [currentSectionTitle, setCurrentSectionTitle] = useState<string>('');
-
+// Custom hook to manage the study session state
+function useStudySession() {
   const { toast } = useToast();
-  const mainContentRef = useRef<HTMLDivElement>(null);
+  const [session, setSession] = useLocalStorage<StudySession | null>('studySession', null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [loadingMessage, setLoadingMessage] = useState<string>('');
+  const [selectedTocTitle, setSelectedTocTitle] = useLocalStorage<string | null>('selectedTocTitle', null);
+  const [currentText, setCurrentText] = useState<string>('');
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setIsClient(true);
-    if (window.innerWidth < 768) {
-        setIsTocOpen(false);
-    }
-  }, []);
-  
-  const handlePdfLoad = useCallback(async (source: File | string): Promise<void> => {
+  const startNewSession = async (pdfSource: File | string) => {
     setIsLoading(true);
-    setError('');
-    setBookText('');
-    setTableOfContents([]);
+    setError(null);
+    setSession(null);
+    setSelectedTocTitle(null);
+    setCurrentText('');
 
     try {
-        setLoadingStatus('Extracting text from PDF...');
-        const text = await extractTextFromPDF(source);
-         if (!text || text.trim() === '') {
-            throw new Error("No text was extracted from the PDF. The file might be empty, corrupted, or contain only images.");
-        }
-        setBookText(text);
+      setLoadingMessage('Reading your textbook...');
+      const fullText = await extractTextFromPDF(pdfSource);
 
-        setLoadingStatus('Generating Table of Contents...');
-        const toc = await extractTableOfContents(text);
-        setTableOfContents(toc);
+      if (!fullText) {
+        throw new Error("Could not extract text from the PDF. It might be empty or corrupted.");
+      }
 
-    } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'An unknown error occurred.';
-        setError(`Failed to load or process PDF: ${message}`);
-        toast({
-            variant: 'destructive',
-            title: 'PDF Error',
-            description: `Could not process the PDF. ${message}`,
-        });
-        setBookText('');
-        setTableOfContents([]);
+      setLoadingMessage('Analyzing the structure...');
+      const toc = await extractTableOfContents(fullText);
+
+      if (toc.length === 0) {
+        throw new Error("Could not generate a Table of Contents. The document might not have a clear structure.");
+      }
+      
+      const initialSession: StudySession = {
+        fullText,
+        tableOfContents: toc,
+        flashcards: [],
+        audioSrc: null,
+      };
+
+      setSession(initialSession);
+      setSelectedTocTitle(toc[0]?.title); // Select the first chapter by default
+
+    } catch (e: any) {
+      console.error(e);
+      const errorMessage = e.message || 'An unknown error occurred during processing.';
+      setError(errorMessage);
+      toast({
+        variant: 'destructive',
+        title: 'Error processing PDF',
+        description: errorMessage,
+      });
+      setSession(null); // Clear session on error
     } finally {
-        setIsLoading(false);
-        setLoadingStatus('');
+      setIsLoading(false);
+      setLoadingMessage('');
     }
-}, [setBookText, setTableOfContents, toast]);
+  };
+  
+  const resetSession = () => {
+    setSession(null);
+    setSelectedTocTitle(null);
+    setCurrentText('');
+    setError(null);
+    // Clear from localStorage
+    window.localStorage.removeItem('studySession');
+    window.localStorage.removeItem('selectedTocTitle');
+  };
 
+  const findTextForTocEntry = (fullText: string, toc: TableOfContentsEntry[], title: string): string => {
+    const entryIndex = toc.findIndex(entry => entry.title === title);
+    if (entryIndex === -1) return "Chapter not found.";
 
-  const handleSectionSelect = (title: string) => {
-    if (!bookText || !tableOfContents || tableOfContents.length === 0) return;
-  
-    const sectionIndex = tableOfContents.findIndex(entry => entry.title === title);
-    if (sectionIndex === -1) {
-        setSelectedText(`Content for "${title}" not found.`);
-        return;
-    };
-  
-    setCurrentSectionTitle(title);
-  
-    const sectionStartIdentifier = title;
-    let nextSection: TableOfContentsEntry | undefined = undefined;
-    for (let i = sectionIndex + 1; i < tableOfContents.length; i++) {
-        if (tableOfContents[i].level <= tableOfContents[sectionIndex].level) {
-            nextSection = tableOfContents[i];
-            break;
-        }
+    const entry = toc[entryIndex];
+    // Find the starting position of the current chapter's title
+    const startIndex = fullText.indexOf(entry.title);
+    if (startIndex === -1) return "Could not find the beginning of the chapter.";
+    
+    // Find the starting position of the next chapter's title to determine the end
+    const nextEntry = toc[entryIndex + 1];
+    let endIndex = fullText.length;
+    if (nextEntry) {
+      // Search for the next title starting from *after* the current title
+      const nextTitleIndex = fullText.indexOf(nextEntry.title, startIndex + entry.title.length);
+      if (nextTitleIndex !== -1) {
+        endIndex = nextTitleIndex;
+      }
     }
-    const sectionEndIdentifier = nextSection ? nextSection.title : undefined;
+
+    return fullText.substring(startIndex, endIndex);
+  };
   
-    const startIndex = bookText.indexOf(sectionStartIdentifier);
-    if (startIndex === -1) {
-      setSelectedText(`Content for "${title}" not found. This may be due to formatting differences in the extracted text.`);
+   // Effect to update session when selected ToC item changes
+  useEffect(() => {
+    if (!session || !selectedTocTitle) {
+      setCurrentText(selectedTocTitle === null && session?.fullText ? 'Welcome! Select a chapter to start.' : '');
       return;
     }
-  
-    let endIndex;
-    if (sectionEndIdentifier) {
-      endIndex = bookText.indexOf(sectionEndIdentifier, startIndex + sectionStartIdentifier.length);
-    }
-  
-    const sectionText = bookText.substring(startIndex, endIndex !== -1 ? endIndex : undefined);
-    setSelectedText(sectionText);
+    
+    const { fullText, tableOfContents } = session;
 
-    if (mainContentRef.current) {
-        mainContentRef.current.scrollTop = 0;
+    const fetchChapterData = async () => {
+      setIsLoading(true);
+      setLoadingMessage(`Loading ${selectedTocTitle}...`);
+      
+      const chapterText = findTextForTocEntry(fullText, tableOfContents, selectedTocTitle);
+      setCurrentText(chapterText);
+
+      try {
+        setLoadingMessage('Generating flashcards...');
+        const flashcards = await generateFlashcards(chapterText.substring(0, 30000));
+        
+        setLoadingMessage('Creating audio summary...');
+        const audioSrc = await textToSpeech(chapterText.substring(0, 4500));
+
+        setSession(prev => prev ? { ...prev, flashcards, audioSrc } : null);
+
+      } catch(e: any) {
+          console.error(e);
+          const errorMessage = e.message || 'An AI-related error occurred.';
+          setError(errorMessage);
+          toast({
+              variant: 'destructive',
+              title: 'AI Generation Failed',
+              description: errorMessage,
+          });
+          // Still set the text, just show AI features failed
+          setSession(prev => prev ? { ...prev, flashcards: [], audioSrc: null } : null);
+      } finally {
+        setIsLoading(false);
+        setLoadingMessage('');
+      }
+    };
+
+    if (tableOfContents.length > 0) {
+        fetchChapterData();
     }
-    if (isClient && window.innerWidth < 768) {
-      setIsTocOpen(false);
-    }
+  }, [selectedTocTitle]); // Removed session dependency to avoid re-triggering
+
+  return {
+    session,
+    isLoading,
+    loadingMessage,
+    error,
+    startNewSession,
+    resetSession,
+    selectedTocTitle,
+    setSelectedTocTitle,
+    currentText,
+  };
+}
+
+
+// Main App Component
+export default function StudyPage(): ReactElement {
+  const { 
+    session, 
+    isLoading, 
+    loadingMessage, 
+    error,
+    startNewSession, 
+    resetSession,
+    selectedTocTitle,
+    setSelectedTocTitle,
+    currentText 
+  } = useStudySession();
+
+  const handlePdfLoad = (source: File | string) => {
+    startNewSession(source);
   };
 
-  const handleReset = () => {
-    setBookText('');
-    setTableOfContents([]);
-    setSelectedText('');
-    setCurrentSectionTitle('');
-    setError('');
-  };
+  const ActiveUICard = ({ title, children, icon, className = '' }: { title: string, children: React.ReactNode, icon: React.ReactNode, className?: string }) => (
+    <Card className={`h-full flex flex-col ${className}`}>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">{title}</CardTitle>
+            {icon}
+        </CardHeader>
+        <CardContent className="flex-grow">
+            {children}
+        </CardContent>
+    </Card>
+  );
 
-  const tocComponent = useMemo(() => (
-    tableOfContents && tableOfContents.length > 0 ? (
-      <TableOfContents
-        entries={tableOfContents}
-        onSectionSelect={handleSectionSelect}
-        activeSectionTitle={currentSectionTitle}
-      />
-    ) : null
-  ), [tableOfContents, currentSectionTitle, handleSectionSelect]);
-  
-  if (!isClient) {
+  if (!session) {
     return (
-      <div className="flex flex-col min-h-screen bg-background">
-        <Header />
-        <div className="flex-grow flex items-center justify-center">
-            <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
+        <div className="text-center mb-8">
+            <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
+            <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
         </div>
-      </div>
+        <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoading} />
+        {isLoading && <p className="mt-4 text-primary animate-pulse">{loadingMessage}</p>}
+        {error && <p className="mt-4 text-destructive">{error}</p>}
+      </main>
     );
   }
 
-  if (!bookText && !isLoading && !error) {
-    return (
-        <div className="flex flex-col min-h-screen bg-background">
-            <Header />
-            <div className="flex-grow flex items-center justify-center p-4">
-                <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoading} />
-            </div>
-        </div>
-    );
-  }
-
+  const { tableOfContents, flashcards, audioSrc, fullText } = session;
 
   return (
-    <div className="flex flex-col h-screen bg-background font-body">
-      <Header>
-        <div className="flex items-center gap-2">
-            <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setIsTocOpen(!isTocOpen)}
-                className="md:hidden"
-            >
-                {isTocOpen ? <X /> : <Menu />}
-                <span className="sr-only">Toggle Table of Contents</span>
-            </Button>
+    <div className="flex h-screen bg-background text-foreground font-body">
+      {/* Sidebar */}
+      <aside className="w-80 border-r border-border flex flex-col p-4">
+        <h2 className="text-xl font-headline text-primary mb-4">Table of Contents</h2>
+        <ScrollArea className="flex-grow">
+          <nav>
+            <ul>
+              {tableOfContents.map((item, index) => (
+                <li key={index} className="mb-1">
+                  <Button
+                    variant={selectedTocTitle === item.title ? 'secondary' : 'ghost'}
+                    className={`w-full justify-start pl-${2 + (item.level * 2)}`}
+                    onClick={() => setSelectedTocTitle(item.title)}
+                  >
+                    {item.title}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </ScrollArea>
+        <div className="pt-4 border-t border-border">
+          <Button onClick={resetSession} variant="outline" className="w-full">
+            <BookUp className="mr-2 h-4 w-4" /> Load New Textbook
+          </Button>
         </div>
-      </Header>
+      </aside>
 
-      <div className="flex flex-grow overflow-hidden">
-        <aside
-          className={`
-            w-80 flex-shrink-0 bg-card border-r transition-all duration-300 ease-in-out
-            ${isTocOpen ? 'flex' : 'hidden'}
-            md:flex flex-col
-          `}
-        >
-          <div className="p-4 border-b">
-            <h2 className="text-lg font-headline font-semibold">Table of Contents</h2>
-          </div>
-          <div className="flex-grow overflow-y-auto">
-            {isLoading && !tableOfContents.length && (
-                 <div className="p-4 flex flex-col items-center">
-                    <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mt-8" />
-                    <p className="text-center text-muted-foreground mt-2">{loadingStatus || 'Loading...'}</p>
-                 </div>
-            )}
-            {tocComponent}
-            {error && !isLoading && (
-                 <div className="p-4 text-destructive-foreground bg-destructive rounded-md m-4">{error}</div>
-            )}
-            {!isLoading && !error && bookText && (!tableOfContents || tableOfContents.length === 0) && (
-                <div className="p-4 text-muted-foreground">No table of contents could be generated. The document might be scanned images instead of text.</div>
-            )}
-          </div>
-            <div className="p-2 border-t">
-                 <Button variant="outline" className="w-full justify-start gap-2" onClick={handleReset}>
-                    <BookUp className="h-4 w-4" />
-                    <span>Load New Textbook</span>
-                </Button>
-            </div>
-        </aside>
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 flex overflow-hidden">
+            <ScrollArea className="flex-1">
+              <TextViewer text={currentText} title={selectedTocTitle || ''} fullText={fullText}/>
+            </ScrollArea>
 
-        <main ref={mainContentRef} className="flex-grow flex flex-col overflow-y-auto">
-          {isLoading && (
-            <div className="flex-grow flex flex-col items-center justify-center p-8">
-              <Loader2 className="h-12 w-12 animate-spin text-primary" />
-              <p className="text-lg text-muted-foreground mt-4 font-headline">{loadingStatus || 'Loading...'}</p>
-              <p className="text-sm text-muted-foreground">This may take a moment.</p>
-            </div>
-          )}
-
-          {error && !isLoading && (
-             <div className="flex-grow flex items-center justify-center p-8">
-                <Alert variant="destructive" className="max-w-lg">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Error Loading Textbook</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                     <Button onClick={handleReset} className="mt-4">Try Again</Button>
-                </Alert>
-             </div>
-          )}
-          
-          {bookText && !error && !isLoading && (
-            <>
-              <TextViewer
-                text={selectedText}
-                title={currentSectionTitle}
-                fullText={bookText}
-              />
-              <StudyControls selectedText={selectedText} />
-            </>
-          )}
-
-        </main>
-      </div>
+            {/* AI Tools Panel */}
+            <aside className="w-96 border-l border-border p-4 flex flex-col gap-4">
+                <h2 className="text-xl font-headline text-primary text-center">Study Tools</h2>
+                <div className="grid grid-rows-3 gap-4 flex-grow">
+                  <ActiveUICard title="Summary" icon={<Bot />}>
+                     <div className="h-full flex items-center justify-center">
+                        {isLoading && loadingMessage.includes('audio') ? (
+                           <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                        ) : audioSrc ? (
+                           <audio controls src={audioSrc} className="w-full" />
+                        ) : (
+                           <p className="text-sm text-muted-foreground">Audio summary will appear here.</p>
+                        )}
+                    </div>
+                  </ActiveUICard>
+                  <ActiveUICard title="Flashcards" icon={<BrainCircuit />} className="row-span-2">
+                     <div className="h-full flex items-center justify-center">
+                        {isLoading && loadingMessage.includes('flashcards') ? (
+                            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                        ) : flashcards && flashcards.length > 0 ? (
+                           <Carousel className="w-full max-w-xs">
+                              <CarouselContent>
+                                {flashcards.map((card, index) => (
+                                  <CarouselItem key={index}>
+                                      <Card className="h-48 flex items-center justify-center p-6 text-center">
+                                          <p>{card.question} - <span className="font-bold">{card.answer}</span></p>
+                                      </Card>
+                                  </CarouselItem>
+                                ))}
+                              </CarouselContent>
+                              <CarouselPrevious />
+                              <CarouselNext />
+                           </Carousel>
+                        ) : (
+                            <p className="text-sm text-muted-foreground text-center">Flashcards for this section will appear here.</p>
+                        )}
+                    </div>
+                  </ActiveUICard>
+                </div>
+            </aside>
+        </div>
+      </main>
     </div>
   );
 }

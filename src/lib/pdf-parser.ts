@@ -1,3 +1,4 @@
+
 'use client';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, TextItem, getDocument } from 'pdfjs-dist/types/src/display/api';
@@ -32,10 +33,11 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
         pdf.getPage(i).then(async (page) => {
           try {
             const textContent = await page.getTextContent();
+            // Join text items with a space, as sometimes they are separate words.
             return textContent.items.map(item => (item as TextItem).str).join(' ');
           } finally {
             // According to PDF.js documentation, it's good practice to clean up pages
-            // when they are no longer needed.
+            // when they are no longer needed to free up memory.
             page.cleanup();
           }
         }).catch(pageError => {
@@ -46,12 +48,14 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
     }
   
     const pageTexts = await Promise.all(pagePromises);
+    // Join pages with a double newline to simulate page breaks.
     fullText = pageTexts.join('\n\n');
   
-    // Destroy the PDF document object to release memory
-    if (loadingTask.destroy) {
-      await loadingTask.destroy();
+    // It's important to destroy the PDF document object to release memory.
+    if (pdf) {
+        pdf.destroy();
     }
-  
+
+
     return fullText;
 }
