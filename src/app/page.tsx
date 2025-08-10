@@ -25,7 +25,7 @@ import {
 import { useLocalStorage } from '@/hooks/use-local-storage';
 
 type StudySession = {
-  pdfSource: File | string;
+  pdfSource: string; // Now always a URL or blob URL
   pageCount: number;
 };
 
@@ -58,13 +58,22 @@ function useStudySession() {
 
     try {
       setLoadingMessage('Analyzing your textbook...');
-      const pageCount = await getPageCount(pdfSource);
+      
+      let sourceUrl: string;
+      if (pdfSource instanceof File) {
+        // Create a blob URL for files, which is stable for the session
+        sourceUrl = URL.createObjectURL(pdfSource);
+      } else {
+        sourceUrl = pdfSource;
+      }
+      
+      const pageCount = await getPageCount(sourceUrl);
 
       if (pageCount === 0) {
         throw new Error("Could not read the PDF. The file might be corrupted or in an unsupported format.");
       }
       
-      const initialSession: StudySession = { pdfSource, pageCount };
+      const initialSession: StudySession = { pdfSource: sourceUrl, pageCount };
       setSession(initialSession);
 
     } catch (e: any) {
@@ -104,6 +113,9 @@ function useStudySession() {
   }
   
   const resetSession = () => {
+    if (session && session.pdfSource.startsWith('blob:')) {
+      URL.revokeObjectURL(session.pdfSource);
+    }
     setSession(null);
     setCurrentText('');
     setCurrentSection(null);
@@ -206,7 +218,7 @@ function PageSelector({ pageCount, onSelect, isLoading }: { pageCount: number, o
 
         if(isNaN(start) || isNaN(end) || start <= 0 || end > pageCount || start > end) {
             // Basic validation
-            alert('Please enter a valid page range.');
+            toast({ variant: "destructive", title: "Invalid Page Range", description: "Please enter a valid page range." });
             return;
         }
         onSelect(start, end);
@@ -268,6 +280,7 @@ export default function StudyPage(): ReactElement {
     isSpeaking,
     isGeneratingAudio,
   } = useStudySession();
+  const { toast } = useToast();
 
   const handlePdfLoad = (source: File | string) => {
     startNewSession(source);
@@ -351,7 +364,7 @@ export default function StudyPage(): ReactElement {
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col justify-center items-center min-h-[120px]">
-                    {isLoading && !flashcards ? (
+                    {isGeneratingFlashcards && !flashcards ? (
                       <Loader2 className="w-8 h-8 text-primary animate-spin" />
                     ) : flashcards ? (
                       flashcards.length > 0 ? (
@@ -392,5 +405,3 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
-
-    
