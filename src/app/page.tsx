@@ -15,7 +15,7 @@ import { loadPdfDocument, extractTextFromPage } from '@/lib/pdf-parser';
 import { PdfPageViewer } from '@/components/app/pdf-page-viewer';
 
 
-const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang.pdf';
+const PRELOADED_TEXTBOOK_PATH = '/source.pdf';
 
 export default function Home(): ReactElement {
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
