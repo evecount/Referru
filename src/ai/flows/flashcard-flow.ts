@@ -24,7 +24,6 @@ const FlashcardsSchema = z.object({
   flashcards: z.array(FlashcardSchema),
 });
 
-
 const flashcardFlow = ai.defineFlow(
   {
     name: 'flashcardFlow',
@@ -54,7 +53,6 @@ const flashcardFlow = ai.defineFlow(
     return llmResponse.output || { flashcards: [] };
   }
 );
-
 
 // The main exported function that UIs will call
 export async function generateFlashcards(text: string): Promise<FlashcardType[]> {
