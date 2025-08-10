@@ -1,8 +1,7 @@
-
 'use client';
 
 import { useState, type ReactElement, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Loader2, AlertCircle, Menu, X, Settings } from 'lucide-react';
+import { Loader2, AlertCircle, Menu, X, Settings, BookUp } from 'lucide-react';
 
 import { Header } from '@/components/app/header';
 import { TableOfContents } from '@/components/app/table-of-contents';
@@ -203,12 +202,8 @@ export default function Home(): ReactElement {
           </div>
             <div className="p-2 border-t">
                  <Button variant="outline" className="w-full justify-start gap-2" onClick={handleReset}>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12V8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-4"/><path d="M4 8h16"/><path d="m9 16 3-3 3 3"/></svg>
+                    <BookUp className="h-4 w-4" />
                     <span>Load New Textbook</span>
-                </Button>
-                <Button variant="ghost" className="w-full justify-start gap-2">
-                    <Settings className="h-4 w-4" />
-                    <span>Settings</span>
                 </Button>
             </div>
         </aside>

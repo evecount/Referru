@@ -1,4 +1,3 @@
-
 'use client';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, TextItem, getDocument } from 'pdfjs-dist/types/src/display/api';
@@ -50,7 +49,9 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
     fullText = pageTexts.join('\n\n');
   
     // Destroy the PDF document object to release memory
-    await loadingTask.destroy();
+    if (loadingTask.destroy) {
+      await loadingTask.destroy();
+    }
   
     return fullText;
 }
