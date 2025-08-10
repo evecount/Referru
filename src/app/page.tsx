@@ -61,6 +61,7 @@ function useStudySession() {
       
       let sourceUrl: string;
       if (pdfSource instanceof File) {
+        // Blobs are temporary, but they are stable for the session.
         sourceUrl = URL.createObjectURL(pdfSource);
       } else {
         sourceUrl = pdfSource;
@@ -115,7 +116,8 @@ function useStudySession() {
   }
   
   const resetSession = () => {
-    if (session && session.pdfSource.startsWith('blob:')) {
+    // Revoke the blob URL to free up memory if it exists
+    if (session && session.pdfSource && session.pdfSource.startsWith('blob:')) {
       URL.revokeObjectURL(session.pdfSource);
     }
     setSession(null);
@@ -426,5 +428,3 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
-
-    
