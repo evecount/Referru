@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, ReactElement, useRef } from 'react';
+import { useState, useEffect, ReactElement, useRef, useCallback } from 'react';
 import { Bot, BrainCircuit, BookUp, Menu, Loader2, Play, Pause } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -110,7 +110,7 @@ function useStudySession() {
     window.localStorage.removeItem('flashcards');
   };
 
-  const findTextForTocEntry = (fullText: string, toc: TableOfContentsEntry[], title: string): string => {
+  const findTextForTocEntry = useCallback((fullText: string, toc: TableOfContentsEntry[], title: string): string => {
     const entryIndex = toc.findIndex(e => e.title === title);
     if (entryIndex === -1) return "Chapter not found.";
     
@@ -165,7 +165,7 @@ function useStudySession() {
       }
     }
     return fullText.substring(startIndex, endIndex);
-  };
+  }, []);
   
   // Effect to load chapter text when ToC selection changes
   useEffect(() => {
@@ -187,8 +187,7 @@ function useStudySession() {
     } else {
        setCurrentText('');
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTocTitle, session]); 
+  }, [selectedTocTitle, session, findTextForTocEntry]); 
 
   const handlePlayPauseAudio = async () => {
     if (isSpeaking) {
