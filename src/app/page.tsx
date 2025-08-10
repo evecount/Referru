@@ -143,7 +143,7 @@ function useStudySession() {
         audioRef.current.pause();
       }
     };
-  }, [audioSrc]);
+  }, [audioSrc, isSpeaking, isGeneratingAudio]);
 
 
   const handlePlayPauseAudio = async () => {
@@ -381,7 +381,7 @@ export default function StudyPage(): ReactElement {
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col justify-center items-center min-h-[120px]">
-                    {isGeneratingFlashcards && !flashcards ? (
+                    {isGeneratingFlashcards ? (
                       <Loader2 className="w-8 h-8 text-primary animate-spin" />
                     ) : flashcards ? (
                       flashcards.length > 0 ? (

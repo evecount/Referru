@@ -13,13 +13,14 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
  * @returns A promise that resolves to a PDFDocumentProxy object.
  */
 async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
+    // The simple proxy URL
     const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
     
-    // Use the proxy for http/https URLs, but not for blob URLs (which are local)
+    // Use the proxy only for http/https URLs. Blob URLs are local and don't need it.
     const finalUrl = source.startsWith('http') ? proxyUrl + source : source;
 
     const loadingTask = pdfjs.getDocument({ 
-        url: finalUrl, 
+        url: finalUrl,
         CMapReaderFactory: null, // Basic CMapReader, can be customized
         StandardFontDataFactory: null // Basic font data factory
     });
