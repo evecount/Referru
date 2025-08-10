@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, type ReactElement, type ChangeEvent, type FormEvent } from 'react';
@@ -15,6 +16,7 @@ interface PdfLoaderProps {
 export function PdfLoader({ onPdfLoad, isLoading }: PdfLoaderProps): ReactElement {
   const [url, setUrl] = useState<string>('');
   const [file, setFile] = useState<File | null>(null);
+  const [activeTab, setActiveTab] = useState('upload');
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>): void => {
     if (e.target.files && e.target.files[0]) {
@@ -30,15 +32,18 @@ export function PdfLoader({ onPdfLoad, isLoading }: PdfLoaderProps): ReactElemen
     }
   };
 
+  const isUploading = isLoading && !!file;
+  const isLoadingFromUrl = isLoading && !file && activeTab === 'url';
+
   return (
-    <Tabs defaultValue="upload" className="w-full max-w-lg">
+    <Tabs defaultValue="upload" className="w-full max-w-lg" onValueChange={setActiveTab}>
       <TabsList className="grid w-full grid-cols-2">
         <TabsTrigger value="upload">
-          <UploadCloud className="mr-2" />
+          <UploadCloud className="mr-2 h-4 w-4" />
           Upload File
         </TabsTrigger>
         <TabsTrigger value="url">
-          <LinkIcon className="mr-2" />
+          <LinkIcon className="mr-2 h-4 w-4" />
           From URL
         </TabsTrigger>
       </TabsList>
@@ -52,15 +57,18 @@ export function PdfLoader({ onPdfLoad, isLoading }: PdfLoaderProps): ReactElemen
             <div className="relative flex items-center justify-center w-full">
               <label htmlFor="file-upload" className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer bg-card hover:bg-secondary transition-colors">
                 <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                  <UploadCloud className="w-10 h-10 mb-3 text-muted-foreground" />
+                  {isUploading ? (
+                     <Loader2 className="w-10 h-10 mb-3 text-primary animate-spin" />
+                  ) : (
+                    <UploadCloud className="w-10 h-10 mb-3 text-muted-foreground" />
+                  )}
                   <p className="mb-2 text-sm text-muted-foreground">
                     <span className="font-semibold text-primary">Click to upload</span> or drag and drop
                   </p>
-                  <p className="text-xs text-muted-foreground">{file ? file.name : 'PDF file'}</p>
+                  <p className="text-xs text-muted-foreground truncate max-w-full px-2">{file ? file.name : 'PDF file (max 50MB)'}</p>
                 </div>
                 <Input id="file-upload" type="file" className="hidden" onChange={handleFileChange} accept=".pdf" disabled={isLoading} />
               </label>
-              {isLoading && file && <Loader2 className="absolute h-8 w-8 animate-spin text-primary" />}
             </div>
           </CardContent>
         </Card>
@@ -81,8 +89,8 @@ export function PdfLoader({ onPdfLoad, isLoading }: PdfLoaderProps): ReactElemen
                 disabled={isLoading}
               />
               <Button type="submit" className="w-full" disabled={isLoading || !url}>
-                {isLoading && !file ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LinkIcon className="mr-2"/>}
-                Load PDF
+                {isLoadingFromUrl ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LinkIcon className="mr-2 h-4 w-4"/>}
+                Load PDF from URL
               </Button>
             </form>
           </CardContent>
