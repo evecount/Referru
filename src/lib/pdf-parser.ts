@@ -7,42 +7,38 @@ import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/ap
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 /**
- * Loads a PDF document from a given source.
- * @param source - A File object or a URL string pointing to a PDF.
- * @returns A promise that resolves to the PDFDocumentProxy object.
+ * Extracts all text content from a given PDF file.
+ * @param source - A URL string pointing to a PDF.
+ * @returns A promise that resolves to the full text content of the PDF.
  */
-export async function loadPdfDocument(source: File | string): Promise<PDFDocumentProxy> {
-  let pdfDataSource: { data: Uint8Array } | string;
-
-  if (typeof source === 'string') {
-    // For URLs, fetch the data and convert to Uint8Array
+export async function extractTextFromPDF(source: string): Promise<string> {
     const response = await fetch(source);
     if (!response.ok) {
-        throw new Error(`Failed to fetch PDF: ${response.statusText}`);
+        throw new Error(`Failed to fetch PDF from ${source}: ${response.statusText}`);
     }
     const arrayBuffer = await response.arrayBuffer();
-    pdfDataSource = { data: new Uint8Array(arrayBuffer) };
-  } else {
-    // It's a File object, convert to Uint8Array
-    const arrayBuffer = await source.arrayBuffer();
-    pdfDataSource = { data: new Uint8Array(arrayBuffer) };
-  }
-  
-  const getDocumentTask = pdfjs.getDocument(pdfDataSource);
-  return getDocumentTask.promise;
-}
+    const pdfData = new Uint8Array(arrayBuffer);
 
+    const getDocumentTask = pdfjs.getDocument({ data: pdfData });
 
-/**
- * Extracts all text content from a single page of a PDF document.
- * @param pdfDoc - The PDFDocumentProxy object.
- * @param pageNumber - The 1-based index of the page to extract text from.
- * @returns A promise that resolves to the text content of the page.
- */
-export async function extractTextFromPage(pdfDoc: PDFDocumentProxy, pageNumber: number): Promise<string> {
-    const page = await pdfDoc.getPage(pageNumber);
-    const textContent = await page.getTextContent();
-    const pageText = textContent.items.map(item => (item as TextItem).str).join(' ');
-    // Page cleanup is handled by pdf.js internally now, no need to call it.
-    return pageText;
+    const pdf: PDFDocumentProxy = await getDocumentTask.promise;
+    let fullText = '';
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+        try {
+            const page = await pdf.getPage(i);
+            const textContent = await page.getTextContent();
+            const pageText = textContent.items.map(item => (item as TextItem).str).join(' ');
+            fullText += pageText + '\n\n';
+            // pdf.js team recommends not calling cleanup() on pages.
+        } catch (pageError) {
+            console.error(`Error processing page ${i}:`, pageError);
+            // Continue processing other pages even if one fails
+        }
+    }
+    
+    // Destroy the PDF document to free up memory
+    pdf.destroy();
+
+    return fullText;
 }

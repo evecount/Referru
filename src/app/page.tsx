@@ -1,46 +1,63 @@
 
 'use client';
 
-import { useState, type ReactElement, useCallback, useEffect } from 'react';
-import { Loader2, AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { useState, type ReactElement, useCallback, useEffect, useMemo, useRef } from 'react';
+import { Loader2, AlertCircle, Menu, X, Settings } from 'lucide-react';
 
 import { Header } from '@/components/app/header';
+import { TableOfContents } from '@/components/app/table-of-contents';
 import { TextViewer } from '@/components/app/text-viewer';
 import { StudyControls } from '@/components/app/study-controls';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from '@/hooks/use-toast';
-import { loadPdfDocument, extractTextFromPage } from '@/lib/pdf-parser';
-import { PdfPageViewer } from '@/components/app/pdf-page-viewer';
+import { useLocalStorage } from '@/hooks/use-local-storage';
 
+import { extractTextFromPDF } from '@/lib/pdf-parser';
+import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
+import type { TableOfContentsEntry } from '@/types';
 
 const PRELOADED_TEXTBOOK_PATH = '/source.pdf';
 
 export default function Home(): ReactElement {
-  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
-  const [pageText, setPageText] = useState('');
-  
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
+  const [tableOfContents, setTableOfContents] = useLocalStorage<TableOfContentsEntry[]>('tableOfContents', []);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
+  const [isTocOpen, setIsTocOpen] = useState<boolean>(true);
   const [isClient, setIsClient] = useState(false);
- 
+  const [selectedText, setSelectedText] = useState<string>('');
+  const [currentSectionTitle, setCurrentSectionTitle] = useState<string>('');
+
   const { toast } = useToast();
+  const mainContentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setIsClient(true);
+    if (window.innerWidth < 768) {
+        setIsTocOpen(false);
+    }
   }, []);
   
   const handlePdfLoad = useCallback(async (): Promise<void> => {
+    if (isLoading) return;
+
     setIsLoading(true);
     setError('');
+    setBookText('');
+    setTableOfContents([]);
+
     try {
-        const doc = await loadPdfDocument(PRELOADED_TEXTBOOK_PATH);
-        setPdfDoc(doc);
-        setTotalPages(doc.numPages);
-        setCurrentPage(1); // Start at page 1
+        const text = await extractTextFromPDF(PRELOADED_TEXTBOOK_PATH);
+        setBookText(text);
+
+        if (text) {
+          const toc = await extractTableOfContents(text);
+          setTableOfContents(toc);
+        } else {
+            throw new Error("No text was extracted from the PDF.");
+        }
+
     } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'An unknown error occurred.';
         setError(`Failed to load or process PDF: ${message}`);
@@ -49,48 +66,62 @@ export default function Home(): ReactElement {
             title: 'PDF Error',
             description: `Could not process the PDF. ${message}`,
         });
-        setPdfDoc(null);
     } finally {
         setIsLoading(false);
     }
-  }, [toast]);
+}, [setBookText, setTableOfContents, toast, isLoading]);
 
-  // Effect to load the preloaded textbook
+
+  // Effect to load the preloaded textbook if no book is currently loaded
   useEffect(() => {
-    if (isClient) { 
+    if (isClient && !bookText && !isLoading) { 
         handlePdfLoad();
     }
-  }, [isClient, handlePdfLoad]);
+  }, [isClient, bookText, isLoading, handlePdfLoad]);
 
-  // Effect to extract text whenever the page changes
-  useEffect(() => {
-    if (pdfDoc && currentPage > 0) {
-      const extract = async () => {
-        setPageText(''); // Clear old text
-        try {
-            const text = await extractTextFromPage(pdfDoc, currentPage);
-            setPageText(text);
-        } catch (e: unknown) {
-            const message = e instanceof Error ? e.message : 'An unknown error occurred.';
-            toast({
-                variant: 'destructive',
-                title: 'Text Extraction Error',
-                description: `Could not extract text from page ${currentPage}. ${message}`,
-            });
-            setPageText('Could not extract text for this page.');
-        }
-      };
-      extract();
+  const handleSectionSelect = (title: string) => {
+    if (!bookText || !tableOfContents || tableOfContents.length === 0) return;
+  
+    const sectionIndex = tableOfContents.findIndex(entry => entry.title === title);
+    if (sectionIndex === -1) return;
+  
+    setCurrentSectionTitle(title);
+  
+    const sectionStartIdentifier = title;
+    const nextSection = tableOfContents[sectionIndex + 1];
+    const sectionEndIdentifier = nextSection ? nextSection.title : undefined;
+  
+    const startIndex = bookText.indexOf(sectionStartIdentifier);
+    if (startIndex === -1) {
+      setSelectedText(`Content for "${title}" not found. This may be due to formatting differences.`);
+      return;
     }
-  }, [pdfDoc, currentPage, toast]);
+  
+    let endIndex;
+    if (sectionEndIdentifier) {
+      endIndex = bookText.indexOf(sectionEndIdentifier, startIndex);
+    }
+  
+    const sectionText = bookText.substring(startIndex, endIndex !== -1 ? endIndex : undefined);
+    setSelectedText(sectionText);
 
-  const goToPreviousPage = () => {
-    setCurrentPage(p => Math.max(1, p - 1));
+    if (mainContentRef.current) {
+        mainContentRef.current.scrollTop = 0;
+    }
+    if (isClient && window.innerWidth < 768) {
+      setIsTocOpen(false);
+    }
   };
 
-  const goToNextPage = () => {
-    setCurrentPage(p => Math.min(totalPages, p + 1));
-  };
+  const tocComponent = useMemo(() => (
+    tableOfContents && tableOfContents.length > 0 ? (
+      <TableOfContents
+        entries={tableOfContents}
+        onSectionSelect={handleSectionSelect}
+        activeSectionTitle={currentSectionTitle}
+      />
+    ) : null
+  ), [tableOfContents, currentSectionTitle, handleSectionSelect]);
   
   if (!isClient) {
     return (
@@ -105,61 +136,87 @@ export default function Home(): ReactElement {
 
   return (
     <div className="flex flex-col h-screen bg-background font-body">
-      <Header />
-      
-      {isLoading && (
-         <div className="flex-grow flex flex-col items-center justify-center p-8">
-           <Loader2 className="h-12 w-12 animate-spin text-primary" />
-           <p className="text-lg text-muted-foreground mt-4 font-headline">Loading Textbook...</p>
-           <p className="text-sm text-muted-foreground">This may take a moment.</p>
-         </div>
-       )}
-
-      {error && !isLoading && (
-         <div className="flex-grow flex items-center justify-center p-8">
-            <Alert variant="destructive" className="max-w-lg">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Error</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-                 <Button onClick={handlePdfLoad} className="mt-4">Try Reloading</Button>
-            </Alert>
-         </div>
-      )}
-
-      {!isLoading && !error && pdfDoc && (
-        <div className="flex flex-grow overflow-hidden">
-            {/* PDF Viewer Side */}
-            <aside className="w-1/2 flex-shrink-0 bg-secondary/30 border-r flex flex-col items-center justify-start p-4 overflow-y-auto">
-                <PdfPageViewer pdfDoc={pdfDoc} pageNumber={currentPage} />
-            </aside>
-
-            {/* Text & Controls Side */}
-            <main className="flex-grow flex flex-col overflow-y-auto">
-                <TextViewer
-                    text={pageText}
-                    title={pageText ? `Page ${currentPage} of ${totalPages}` : ''}
-                />
-                <StudyControls selectedText={pageText} />
-            </main>
+      <Header>
+        <div className="flex items-center gap-2">
+            <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setIsTocOpen(!isTocOpen)}
+                className="md:hidden"
+            >
+                {isTocOpen ? <X /> : <Menu />}
+                <span className="sr-only">Toggle Table of Contents</span>
+            </Button>
         </div>
-      )}
+      </Header>
 
-      {/* Footer for pagination */}
-      {!isLoading && !error && pdfDoc && (
-         <footer className="py-2 px-4 border-t sticky bottom-0 bg-background/80 backdrop-blur-sm z-20 flex-shrink-0">
-             <div className="container mx-auto flex items-center justify-center gap-4">
-                 <Button onClick={goToPreviousPage} disabled={currentPage <= 1}>
-                     <ArrowLeft /> Previous Page
-                 </Button>
-                 <span className="font-medium text-muted-foreground">
-                    Page {currentPage} / {totalPages}
-                 </span>
-                 <Button onClick={goToNextPage} disabled={currentPage >= totalPages}>
-                     Next Page <ArrowRight />
-                 </Button>
+      <div className="flex flex-grow overflow-hidden">
+        <aside
+          className={`
+            w-80 flex-shrink-0 bg-card border-r transition-all duration-300 ease-in-out
+            ${isTocOpen ? 'flex' : 'hidden'}
+            md:flex flex-col
+          `}
+        >
+          <div className="p-4 border-b">
+            <h2 className="text-lg font-headline font-semibold">Table of Contents</h2>
+          </div>
+          <div className="flex-grow overflow-y-auto">
+            {isLoading && !bookText && (
+                 <div className="p-4">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mt-8" />
+                    <p className="text-center text-muted-foreground mt-2">Loading ToC...</p>
+                 </div>
+            )}
+            {tocComponent}
+            {error && !isLoading && (
+                 <div className="p-4 text-destructive">{error}</div>
+            )}
+            {!isLoading && bookText && (!tableOfContents || tableOfContents.length === 0) && (
+                <div className="p-4 text-muted-foreground">No table of contents found.</div>
+            )}
+          </div>
+            <div className="p-2 border-t">
+                <Button variant="ghost" className="w-full justify-start gap-2">
+                    <Settings className="h-4 w-4" />
+                    <span>Settings</span>
+                </Button>
+            </div>
+        </aside>
+
+        <main ref={mainContentRef} className="flex-grow flex flex-col overflow-y-auto">
+          {error && !isLoading && (
+             <div className="flex-grow flex items-center justify-center p-8">
+                <Alert variant="destructive" className="max-w-lg">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Error</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                     <Button onClick={handlePdfLoad} className="mt-4">Try Reloading</Button>
+                </Alert>
              </div>
-         </footer>
-      )}
+          )}
+
+          {!bookText && isLoading && (
+            <div className="flex-grow flex flex-col items-center justify-center p-8">
+              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              <p className="text-lg text-muted-foreground mt-4 font-headline">Loading Textbook...</p>
+              <p className="text-sm text-muted-foreground">This may take a moment.</p>
+            </div>
+          )}
+          
+          {bookText && !error && (
+            <>
+              <TextViewer
+                text={selectedText}
+                title={currentSectionTitle}
+                fullText={bookText}
+              />
+              <StudyControls selectedText={selectedText} />
+            </>
+          )}
+
+        </main>
+      </div>
     </div>
   );
 }

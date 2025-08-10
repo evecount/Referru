@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -24,6 +25,30 @@ const TableOfContentsSchema = z.object({
 // Exported types
 export type TableOfContentsEntry = z.infer<typeof TableOfContentsEntrySchema>;
 
+const tocExtractionPrompt = ai.definePrompt(
+    {
+      name: 'tocExtractionPrompt',
+      input: { schema: z.string() },
+      output: { schema: TableOfContentsSchema },
+      prompt: `
+        Extract the table of contents from the following textbook text.
+        Identify all major chapters, sections, and subsections.
+        For each entry, determine its title and its indentation level.
+        Top-level entries (like chapters) should be level 1.
+        Subsections should have increasing levels (2, 3, etc.).
+        Do not include page numbers.
+        Ignore appendices, indexes, and other non-content sections.
+        Your response must be a valid JSON object matching the requested schema.
+
+        Here is the text (first 25000 chars):
+        ---
+        {{{input}}}
+        ---
+      `,
+    },
+  );
+
+
 // The main exported function that UIs will call
 export async function extractTableOfContents(text: string): Promise<TableOfContentsEntry[]> {
   const tocExtractionFlow = ai.defineFlow(
@@ -33,29 +58,12 @@ export async function extractTableOfContents(text: string): Promise<TableOfConte
       outputSchema: TableOfContentsSchema,
     },
     async (text) => {
-      const prompt = `
-        Extract the table of contents from the following textbook text.
-        Identify all major chapters, sections, and subsections.
-        For each entry, determine its title and its indentation level.
-        Top-level entries (like chapters) should be level 1.
-        Subsections should have increasing levels (2, 3, etc.).
-        Do not include page numbers.
-        Ignore appendices, indexes, and other non-content sections.
+        // Use only the beginning of the text to find the ToC
+        const textForToc = text.substring(0, 25000);
 
-        Here is the text:
-        ---
-        ${text.substring(0, 25000)}
-        ---
-      `;
-
-      const llmResponse = await ai.generate({
-        prompt: prompt,
-        output: {
-          schema: TableOfContentsSchema,
-        },
-      });
-
-      return llmResponse.output() || { entries: [] };
+        const llmResponse = await tocExtractionPrompt(textForToc);
+        
+        return llmResponse.output() ?? { entries: [] };
     }
   );
 
