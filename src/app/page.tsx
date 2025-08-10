@@ -91,6 +91,7 @@ function useStudySession() {
   const loadPageRange = async (startPage: number, endPage: number) => {
     if (!session) return;
     setIsLoading(true);
+    setError(null);
     setLoadingMessage(`Extracting text from pages ${startPage}-${endPage}...`);
     setCurrentText('');
     setFlashcards(null);
@@ -105,7 +106,9 @@ function useStudySession() {
         }
     } catch(e: any) {
         console.error(e);
-        toast({ variant: "destructive", title: "Error Extracting Text", description: e.message });
+        const errorMessage = e.message || 'An unknown error occurred during text extraction.';
+        setError(errorMessage);
+        toast({ variant: "destructive", title: "Error Extracting Text", description: errorMessage });
     } finally {
         setIsLoading(false);
         setLoadingMessage('');
@@ -313,7 +316,7 @@ export default function StudyPage(): ReactElement {
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground font-body">
-      <header className="flex items-center justify-between p-4 border-b border-border">
+      <header className="flex items-center justify-between p-4 border-b border-border gap-4">
          <div className="flex-1">
             <PageSelector pageCount={session.pageCount} onSelect={loadPageRange} isLoading={isLoading} />
          </div>
@@ -327,6 +330,19 @@ export default function StudyPage(): ReactElement {
             <Loader2 className="w-12 h-12 text-primary animate-spin mb-4" />
             <p className="text-lg text-primary">{loadingMessage}</p>
         </main>
+      )}
+
+      {error && (
+        <div className="p-4">
+          <Card className="w-full bg-destructive/10 border-destructive/50">
+              <CardHeader>
+                  <CardTitle className="text-destructive">Error Extracting Text</CardTitle>
+              </CardHeader>
+              <CardContent>
+                  <p className="text-destructive/90">{error}</p>
+              </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* Main Content */}
@@ -407,5 +423,3 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
-
-    

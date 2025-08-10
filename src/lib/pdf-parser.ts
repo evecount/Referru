@@ -1,4 +1,3 @@
-
 'use client';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, TextItem, getDocument } from 'pdfjs-dist/types/src/display/api';
@@ -11,12 +10,24 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
  * @param url A URL to a PDF file. This can be a public URL, a data URL, or a blob URL.
  * @returns A promise that resolves to a PDFDocumentProxy object.
  */
-async function getPdfDocument(url: string): Promise<PDFDocumentProxy> {
+async function getPdfDocument(source: string | { url: string }): Promise<PDFDocumentProxy> {
     const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
-    const pdfUrl = url.startsWith('http') ? proxyUrl + url : url;
+    
+    // Defensive check for the source type. After being stringified for localStorage,
+    // it might come back as an object { url: "..." }
+    let pdfUrl = '';
+    if (typeof source === 'string') {
+        pdfUrl = source;
+    } else if (source && typeof source.url === 'string') {
+        pdfUrl = source.url;
+    } else {
+        throw new Error('Unsupported PDF source type');
+    }
+
+    const finalUrl = pdfUrl.startsWith('http') ? proxyUrl + pdfUrl : pdfUrl;
 
     const loadingTask = pdfjs.getDocument({ 
-        url: pdfUrl, 
+        url: finalUrl, 
         CMapReaderFactory: null, 
         StandardFontDataFactory: null 
     });
