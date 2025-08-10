@@ -1,42 +1,13 @@
 
 'use client';
 import * as pdfjs from 'pdfjs-dist';
-import type { PDFDocumentProxy, PDFPageProxy, TextItem, getDocument } from 'pdfjs-dist/types/src/display/api';
-import { extractTableOfContentsFromImage } from '@/ai/flows/extract-toc-from-image-flow';
-import type { TableOfContentsEntry } from '@/types';
-
+import type { PDFDocumentProxy, TextItem, getDocument } from 'pdfjs-dist/types/src/display/api';
 
 // The worker is sourced from a CDN to avoid build configuration issues.
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
-async function renderPageToImage(page: PDFPageProxy): Promise<string> {
-    const viewport = page.getViewport({ scale: 1.5 }); // Scale for good quality
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d');
-    canvas.height = viewport.height;
-    canvas.width = viewport.width;
 
-    if (!context) {
-        throw new Error('Could not get canvas context');
-    }
-
-    const renderContext = {
-        canvasContext: context,
-        viewport: viewport,
-    };
-
-    await page.render(renderContext).promise;
-    return canvas.toDataURL('image/jpeg');
-}
-
-
-/**
- * Extracts all text content from a given PDF file.
- * @param source - A File object or a URL string pointing to a PDF.
- * @returns A promise that resolves to the full text content of the PDF.
- */
-export async function extractTextFromPDF(source: File | string): Promise<string> {
-    
+async function getPdfDocument(source: File | string): Promise<PDFDocumentProxy> {
     let loadingTask: ReturnType<typeof getDocument>;
 
     if (typeof source === 'string') {
@@ -46,12 +17,42 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
         const arrayBuffer = await source.arrayBuffer();
         loadingTask = pdfjs.getDocument({ data: arrayBuffer, CMapReaderFactory: null, StandardFontDataFactory: null });
     }
-  
-    const pdf: PDFDocumentProxy = await loadingTask.promise;
-    let fullText = '';
-  
+    return loadingTask.promise;
+}
+
+
+/**
+ * Gets the total number of pages in a PDF.
+ * @param source - A File object or a URL string pointing to a PDF.
+ * @returns A promise that resolves to the number of pages.
+ */
+export async function getPageCount(source: File | string): Promise<number> {
+    const pdf = await getPdfDocument(source);
+    const pageCount = pdf.numPages;
+    if (pdf) {
+        pdf.destroy();
+    }
+    return pageCount;
+}
+
+
+/**
+ * Extracts text content from a specified range of pages in a PDF file.
+ * @param source - A File object or a URL string pointing to a PDF.
+ * @param startPage - The page number to start extracting from (inclusive, 1-based).
+ * @param endPage - The page number to stop extracting at (inclusive, 1-based).
+ * @returns A promise that resolves to the text content of the specified pages.
+ */
+export async function extractTextFromPages(source: File | string, startPage: number, endPage: number): Promise<string> {
+    
+    const pdf = await getPdfDocument(source);
+    
+    if (startPage < 1 || endPage > pdf.numPages || startPage > endPage) {
+        throw new Error('Invalid page range.');
+    }
+
     const pagePromises: Promise<string>[] = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
+    for (let i = startPage; i <= endPage; i++) {
       pagePromises.push(
         pdf.getPage(i).then(async (page) => {
           try {
@@ -68,67 +69,11 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
     }
   
     const pageTexts = await Promise.all(pagePromises);
-    fullText = pageTexts.join('\n\n');
-  
+    
     if (pdf) {
         pdf.destroy();
     }
     
-    return fullText;
+    return pageTexts.join('\n\n');
 }
-
-
-/**
- * Tries to extract a ToC using visual analysis (OCR) on the first few pages.
- * @param source - A File object or a URL string pointing to a PDF.
- * @returns A promise that resolves to a Table of Contents array or null.
- */
-export async function extractTocViaOcr(source: File | string): Promise<TableOfContentsEntry[] | null> {
-    let loadingTask: ReturnType<typeof getDocument>;
-
-    if (typeof source === 'string') {
-        const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
-        loadingTask = pdfjs.getDocument({ url: proxyUrl + source, CMapReaderFactory: null, StandardFontDataFactory: null });
-    } else {
-        const arrayBuffer = await source.arrayBuffer();
-        loadingTask = pdfjs.getDocument({ data: arrayBuffer, CMapReaderFactory: null, StandardFontDataFactory: null });
-    }
-
-    const pdf: PDFDocumentProxy = await loadingTask.promise;
-    const maxPagesToScan = Math.min(10, pdf.numPages); // Scan first 10 pages max
-    let combinedToc: TableOfContentsEntry[] = [];
-
-    for (let i = 1; i <= maxPagesToScan; i++) {
-        try {
-            const page = await pdf.getPage(i);
-            const imageDataUri = await renderPageToImage(page);
-            const tocFromPage = await extractTableOfContentsFromImage(imageDataUri);
-            
-            if (tocFromPage && tocFromPage.length > 0) {
-                combinedToc = [...combinedToc, ...tocFromPage];
-            }
-            page.cleanup();
-        } catch(e) {
-            console.error(`Error during visual analysis of page ${i}:`, e)
-        }
-    }
     
-    if (pdf) {
-      pdf.destroy();
-    }
-
-    // A simple de-duplication step
-    if (combinedToc.length > 0) {
-      const uniqueTitles = new Set();
-      combinedToc = combinedToc.filter(entry => {
-        if(uniqueTitles.has(entry.title.toLowerCase().trim())){
-          return false;
-        }
-        uniqueTitles.add(entry.title.toLowerCase().trim());
-        return true;
-      })
-    }
-
-
-    return combinedToc.length > 0 ? combinedToc : null;
-}
