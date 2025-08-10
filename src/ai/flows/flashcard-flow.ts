@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -51,7 +52,7 @@ export async function generateFlashcards(text: string): Promise<FlashcardType[]>
         },
       });
 
-      return llmResponse.output() || { flashcards: [] };
+      return llmResponse.output || { flashcards: [] };
     }
   );
 
