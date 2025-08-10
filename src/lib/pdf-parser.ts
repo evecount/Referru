@@ -36,7 +36,10 @@ export async function extractTextFromPDF(source: string): Promise<string> {
     fullText = pageTexts.join('\n\n');
     
     // Destroy the PDF document to free up memory after all pages are processed
-    await pdf.destroy();
+    if (pdf.destroy) {
+        await pdf.destroy();
+    }
+
 
     return fullText;
 }
