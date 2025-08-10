@@ -200,6 +200,7 @@ function useStudySession() {
     currentSection,
     flashcards,
     handleGenerateFlashcards,
+    isGeneratingFlashcards,
     handlePlayPauseAudio,
     isSpeaking,
     isGeneratingAudio,
@@ -210,6 +211,7 @@ function useStudySession() {
 function PageSelector({ pageCount, onSelect, isLoading }: { pageCount: number, onSelect: (start: number, end: number) => void, isLoading: boolean }) {
     const [startPage, setStartPage] = useState('1');
     const [endPage, setEndPage] = useState(() => Math.min(10, pageCount).toString());
+    const { toast } = useToast();
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -276,12 +278,12 @@ export default function StudyPage(): ReactElement {
     currentSection,
     flashcards,
     handleGenerateFlashcards,
+    isGeneratingFlashcards,
     handlePlayPauseAudio,
     isSpeaking,
     isGeneratingAudio,
   } = useStudySession();
-  const { toast } = useToast();
-
+  
   const handlePdfLoad = (source: File | string) => {
     startNewSession(source);
   };
@@ -405,3 +407,5 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
+
+    
