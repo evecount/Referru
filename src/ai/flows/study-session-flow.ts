@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -135,7 +136,7 @@ const studySessionFlow = ai.defineFlow(
   async (input) => {
     // Run both tasks in parallel to save time
     const [flashcardResult, audioResult] = await Promise.all([
-      flashcardPrompt(input),
+      flashcardPrompt({text: input.text}),
       textToSpeech(input.text)
     ]);
     
