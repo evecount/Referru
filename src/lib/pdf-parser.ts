@@ -12,7 +12,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
  * @returns A promise that resolves to the full text content of the PDF.
  */
 export async function extractTextFromPDF(source: File | string): Promise<string> {
-  let pdfDataSource: Uint8Array;
+  let pdfDataSource: { data: Uint8Array };
 
   if (typeof source === 'string') {
     // It's a URL, so fetch it
@@ -21,11 +21,11 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
         throw new Error(`Failed to fetch PDF: ${response.statusText}`);
     }
     const arrayBuffer = await response.arrayBuffer();
-    pdfDataSource = new Uint8Array(arrayBuffer);
+    pdfDataSource = { data: new Uint8Array(arrayBuffer) };
   } else {
     // It's a File object
     const arrayBuffer = await source.arrayBuffer();
-    pdfDataSource = new Uint8Array(arrayBuffer);
+    pdfDataSource = { data: new Uint8Array(arrayBuffer) };
   }
   
   const getDocumentTask = pdfjs.getDocument(pdfDataSource);
@@ -46,9 +46,6 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
       // Decide if you want to skip the page or stop the whole process
     }
   }
-
-  // It's good practice to destroy the PDF document object when you're done
-  // pdf.destroy() is not a function in the version we're using.
   
   return fullText;
 }
