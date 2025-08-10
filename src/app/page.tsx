@@ -67,12 +67,22 @@ export default function Home(): ReactElement {
     if (pdfDoc && currentPage > 0) {
       const extract = async () => {
         setPageText(''); // Clear old text
-        const text = await extractTextFromPage(pdfDoc, currentPage);
-        setPageText(text);
+        try {
+            const text = await extractTextFromPage(pdfDoc, currentPage);
+            setPageText(text);
+        } catch (e: unknown) {
+            const message = e instanceof Error ? e.message : 'An unknown error occurred.';
+            toast({
+                variant: 'destructive',
+                title: 'Text Extraction Error',
+                description: `Could not extract text from page ${currentPage}. ${message}`,
+            });
+            setPageText('Could not extract text for this page.');
+        }
       };
       extract();
     }
-  }, [pdfDoc, currentPage]);
+  }, [pdfDoc, currentPage, toast]);
 
   const goToPreviousPage = () => {
     setCurrentPage(p => Math.max(1, p - 1));
@@ -127,8 +137,7 @@ export default function Home(): ReactElement {
             <main className="flex-grow flex flex-col overflow-y-auto">
                 <TextViewer
                     text={pageText}
-                    title={`Page ${currentPage} of ${totalPages}`}
-                    fullText="" // Not needed in this view
+                    title={pageText ? `Page ${currentPage} of ${totalPages}` : ''}
                 />
                 <StudyControls selectedText={pageText} />
             </main>

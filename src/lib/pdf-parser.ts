@@ -15,8 +15,13 @@ export async function loadPdfDocument(source: File | string): Promise<PDFDocumen
   let pdfDataSource: { data: Uint8Array } | string;
 
   if (typeof source === 'string') {
-    // It's a URL, pdf.js can handle it directly
-    pdfDataSource = source;
+    // For URLs, fetch the data and convert to Uint8Array
+    const response = await fetch(source);
+    if (!response.ok) {
+        throw new Error(`Failed to fetch PDF: ${response.statusText}`);
+    }
+    const arrayBuffer = await response.arrayBuffer();
+    pdfDataSource = { data: new Uint8Array(arrayBuffer) };
   } else {
     // It's a File object, convert to Uint8Array
     const arrayBuffer = await source.arrayBuffer();
@@ -35,14 +40,9 @@ export async function loadPdfDocument(source: File | string): Promise<PDFDocumen
  * @returns A promise that resolves to the text content of the page.
  */
 export async function extractTextFromPage(pdfDoc: PDFDocumentProxy, pageNumber: number): Promise<string> {
-    try {
-      const page = await pdfDoc.getPage(pageNumber);
-      const textContent = await page.getTextContent();
-      const pageText = textContent.items.map(item => (item as TextItem).str).join(' ');
-      page.cleanup();
-      return pageText;
-    } catch (error) {
-      console.error(`Error processing page ${pageNumber}:`, error);
-      return `Error extracting text from page ${pageNumber}.`;
-    }
+    const page = await pdfDoc.getPage(pageNumber);
+    const textContent = await page.getTextContent();
+    const pageText = textContent.items.map(item => (item as TextItem).str).join(' ');
+    // Page cleanup is handled by pdf.js internally now, no need to call it.
+    return pageText;
 }
