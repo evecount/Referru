@@ -1,35 +1,25 @@
 'use client';
 import * as pdfjs from 'pdfjs-dist';
-import type { PDFDocumentProxy, TextItem, getDocument } from 'pdfjs-dist/types/src/display/api';
+import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
 
 // The worker is sourced from a CDN to avoid build configuration issues.
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 /**
- * Creates a PDF document proxy from a URL.
- * @param url A URL to a PDF file. This can be a public URL, a data URL, or a blob URL.
+ * Creates a PDF document proxy from a source (URL or File object).
+ * @param source A URL string or a File object.
  * @returns A promise that resolves to a PDFDocumentProxy object.
  */
-async function getPdfDocument(source: string | { url: string }): Promise<PDFDocumentProxy> {
+async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
     const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
     
-    // Defensive check for the source type. After being stringified for localStorage,
-    // it might come back as an object { url: "..." }
-    let pdfUrl = '';
-    if (typeof source === 'string') {
-        pdfUrl = source;
-    } else if (source && typeof source.url === 'string') {
-        pdfUrl = source.url;
-    } else {
-        throw new Error('Unsupported PDF source type');
-    }
-
-    const finalUrl = pdfUrl.startsWith('http') ? proxyUrl + pdfUrl : pdfUrl;
+    // Use the proxy for http URLs, but not for blob URLs (which are local)
+    const finalUrl = source.startsWith('http') ? proxyUrl + source : source;
 
     const loadingTask = pdfjs.getDocument({ 
         url: finalUrl, 
-        CMapReaderFactory: null, 
-        StandardFontDataFactory: null 
+        CMapReaderFactory: null, // Basic CMapReader, can be customized
+        StandardFontDataFactory: null // Basic font data factory
     });
     return loadingTask.promise;
 }
@@ -43,9 +33,9 @@ async function getPdfDocument(source: string | { url: string }): Promise<PDFDocu
 export async function getPageCount(url: string): Promise<number> {
     const pdf = await getPdfDocument(url);
     const pageCount = pdf.numPages;
-    if (pdf) {
-        pdf.destroy();
-    }
+    // Immediately destroy the document after getting the page count
+    // to free up memory. A new one will be created for text extraction.
+    await pdf.destroy();
     return pageCount;
 }
 
@@ -62,9 +52,7 @@ export async function extractTextFromPages(url: string, startPage: number, endPa
     const pdf = await getPdfDocument(url);
     
     if (startPage < 1 || endPage > pdf.numPages || startPage > endPage) {
-        if (pdf) {
-            pdf.destroy();
-        }
+        await pdf.destroy();
         throw new Error('Invalid page range.');
     }
 
@@ -87,9 +75,7 @@ export async function extractTextFromPages(url: string, startPage: number, endPa
   
     const pageTexts = await Promise.all(pagePromises);
     
-    if (pdf) {
-        pdf.destroy();
-    }
+    await pdf.destroy();
     
     return pageTexts.join('\n\n');
 }
