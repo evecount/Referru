@@ -142,16 +142,25 @@ function useStudySession() {
         return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
     }
     
-    const nextEntry = toc[entryIndex + 1];
+    // Find the start of the next section to determine the end of the current one
     let endIndex = fullText.length;
+    let nextEntryIndex = entryIndex + 1;
     
-    if (nextEntry) {
-      // Start searching for the next chapter's title only after the current chapter's title
-      const nextTitleIndex = findTitleIndex(fullText, nextEntry.title, startIndex + entry.title.length);
-      if (nextTitleIndex !== -1) {
-        endIndex = nextTitleIndex;
+    // Look for the next entry in the ToC that is at the same level or higher
+    while(nextEntryIndex < toc.length) {
+      const nextEntry = toc[nextEntryIndex];
+      // A more robust way to find the end is to look for the next chapter,
+      // regardless of its level, that isn't a sub-chapter of the current one.
+      if (nextEntry.level <= entry.level) {
+          const nextTitleIndex = findTitleIndex(fullText, nextEntry.title, startIndex + entry.title.length);
+          if (nextTitleIndex !== -1) {
+              endIndex = nextTitleIndex;
+              break; // Found the next boundary, so we can stop.
+          }
       }
+      nextEntryIndex++;
     }
+
     return fullText.substring(startIndex, endIndex);
   }, [fullText, session, selectedTocTitle]);
   
@@ -181,6 +190,8 @@ function useStudySession() {
       return;
     }
 
+    if(!currentText) return;
+
     setIsGeneratingAudio(true);
     setLoadingMessage('Generating audio...');
     try {
@@ -198,17 +209,25 @@ function useStudySession() {
 
   // Effect to play audio once the source is set
   useEffect(() => {
-    if (audioSrc && !isSpeaking) {
+    if (audioSrc && !isSpeaking && isGeneratingAudio === false) {
       const audio = new Audio(audioSrc);
       audioRef.current = audio;
-      audio.play();
+      audio.play().catch(e => console.error("Audio play failed:", e));
       setIsSpeaking(true);
       audio.onended = () => setIsSpeaking(false);
-      audio.onpause = () => setIsSpeaking(false);
+      audio.onpause = () => setIsSpeaking(false); // Catches pause from controls or end
     }
-  }, [audioSrc]);
+    // Cleanup function
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, [audioSrc, isGeneratingAudio]);
+
 
   const handleGenerateFlashcards = async () => {
+    if(!currentText) return;
     setIsGeneratingFlashcards(true);
     setLoadingMessage('Generating flashcards...');
     try {
@@ -322,7 +341,7 @@ export default function StudyPage(): ReactElement {
     );
   }
 
-  if (!session) {
+  if (!session || !fullText) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
         <div className="text-center mb-8">
@@ -411,11 +430,13 @@ export default function StudyPage(): ReactElement {
                                     <CarouselContent>
                                       {flashcards.map((card, index) => (
                                         <CarouselItem key={index}>
-                                            <Card className="h-40 flex items-center justify-center p-6 text-center">
-                                                <div>
-                                                  <p className="font-semibold">{card.question}</p>
-                                                  <p className="text-muted-foreground mt-2">{card.answer}</p>
-                                                </div>
+                                            <Card className="h-48 flex items-center justify-center p-6 text-center">
+                                                <ScrollArea className="h-full w-full">
+                                                  <div className="flex flex-col justify-center h-full">
+                                                    <p className="font-semibold">{card.question}</p>
+                                                    <p className="text-muted-foreground mt-2">{card.answer}</p>
+                                                  </div>
+                                                </ScrollArea>
                                             </Card>
                                         </CarouselItem>
                                       ))}
@@ -444,3 +465,5 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
+
+    
