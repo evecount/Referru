@@ -76,7 +76,7 @@ export default function Home(): ReactElement {
   }, [isClient, bookText, isLoading, handlePdfLoad]);
 
   const handleSectionSelect = (title: string) => {
-    if (!bookText || !tableOfContents.length) return;
+    if (!bookText || !tableOfContents || tableOfContents.length === 0) return;
   
     const sectionIndex = tableOfContents.findIndex(entry => entry.title === title);
     if (sectionIndex === -1) return;
@@ -120,14 +120,14 @@ export default function Home(): ReactElement {
   };
 
   const tocComponent = useMemo(() => (
-    tableOfContents.length > 0 ? (
+    tableOfContents && tableOfContents.length > 0 ? (
       <TableOfContents
         entries={tableOfContents}
         onSectionSelect={handleSectionSelect}
         activeSectionTitle={currentSectionTitle}
       />
     ) : null
-  ), [tableOfContents, currentSectionTitle]);
+  ), [tableOfContents, currentSectionTitle, handleSectionSelect]);
   
   if (!isClient) {
     return (
@@ -178,7 +178,7 @@ export default function Home(): ReactElement {
             {error && !isLoading && (
                  <div className="p-4 text-destructive">{error}</div>
             )}
-            {!isLoading && bookText && tableOfContents.length === 0 && (
+            {!isLoading && bookText && (!tableOfContents || tableOfContents.length === 0) && (
                 <div className="p-4 text-muted-foreground">No table of contents found.</div>
             )}
           </div>
