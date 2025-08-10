@@ -36,5 +36,3 @@ export function TextViewer({ text, title, fullText }: TextViewerProps): ReactEle
     </div>
   );
 }
-
-    
