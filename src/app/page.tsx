@@ -195,7 +195,7 @@ function useStudySession() {
 
   return {
     session,
-    isLoading: isLoading || isGeneratingFlashcards || isGeneratingAudio,
+    isLoading,
     loadingMessage,
     error,
     startNewSession,
@@ -425,5 +425,3 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
-
-    
