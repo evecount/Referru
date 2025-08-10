@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, ReactElement, useRef, useCallback } from 'react';
+import { useState, useEffect, ReactElement, useRef, useMemo } from 'react';
 import { Bot, BrainCircuit, BookUp, Menu, Loader2, Play, Pause } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,6 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 
 type StudySession = {
-  fullText: string;
   tableOfContents: TableOfContentsEntry[];
 };
 
@@ -35,10 +34,10 @@ type StudySession = {
 function useStudySession() {
   const { toast } = useToast();
   const [session, setSession] = useLocalStorage<StudySession | null>('studySession', null);
+  const [fullText, setFullText] = useLocalStorage<string | null>('studyFullText', null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadingMessage, setLoadingMessage] = useState<string>('');
   const [selectedTocTitle, setSelectedTocTitle] = useLocalStorage<string | null>('selectedTocTitle', null);
-  const [currentText, setCurrentText] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
 
   const [flashcards, setFlashcards] = useLocalStorage<FlashcardType[] | null>('flashcards', null);
@@ -54,28 +53,29 @@ function useStudySession() {
     setIsLoading(true);
     setError(null);
     setSession(null);
+    setFullText(null);
     setSelectedTocTitle(null);
-    setCurrentText('');
     setFlashcards(null);
     setAudioSrc(null);
     setHasGeneratedAudio(false);
 
     try {
       setLoadingMessage('Reading your textbook...');
-      const fullText = await extractTextFromPDF(pdfSource);
+      const extractedText = await extractTextFromPDF(pdfSource);
 
-      if (!fullText) {
+      if (!extractedText) {
         throw new Error("Could not extract text from the PDF. It might be empty or corrupted.");
       }
+      setFullText(extractedText);
 
       setLoadingMessage('Analyzing the structure...');
-      const toc = await extractTableOfContents(fullText);
+      const toc = await extractTableOfContents(extractedText);
 
       if (toc.length === 0) {
         throw new Error("Could not generate a Table of Contents. The document might not have a clear structure.");
       }
       
-      const initialSession: StudySession = { fullText, tableOfContents: toc };
+      const initialSession: StudySession = { tableOfContents: toc };
       setSession(initialSession);
       setSelectedTocTitle(toc[0]?.title); // Select the first chapter by default
 
@@ -89,6 +89,7 @@ function useStudySession() {
         description: errorMessage,
       });
       setSession(null); // Clear session on error
+      setFullText(null);
     } finally {
       setIsLoading(false);
       setLoadingMessage('');
@@ -97,8 +98,8 @@ function useStudySession() {
   
   const resetSession = () => {
     setSession(null);
+    setFullText(null);
     setSelectedTocTitle(null);
-    setCurrentText('');
     setError(null);
     setFlashcards(null);
     setAudioSrc(null);
@@ -106,14 +107,21 @@ function useStudySession() {
     setHasGeneratedAudio(false);
     // Clear from localStorage
     window.localStorage.removeItem('studySession');
+    window.localStorage.removeItem('studyFullText');
     window.localStorage.removeItem('selectedTocTitle');
     window.localStorage.removeItem('flashcards');
   };
 
-  const findTextForTocEntry = useCallback((fullText: string, toc: TableOfContentsEntry[], title: string): string => {
-    const entryIndex = toc.findIndex(e => e.title === title);
-    if (entryIndex === -1) return "Chapter not found.";
+  const currentText = useMemo(() => {
+    if (!fullText || !session || !selectedTocTitle) {
+      if (session) return 'Welcome! Select a chapter to start.';
+      return '';
+    }
     
+    const toc = session.tableOfContents;
+    const entryIndex = toc.findIndex(e => e.title === selectedTocTitle);
+    if (entryIndex === -1) return "Chapter not found.";
+
     const entry = toc[entryIndex];
     const findTitleIndex = (text: string, titleToFind: string, searchFrom = 0): number => {
         const words = titleToFind.split(/\s+/).filter(Boolean);
@@ -123,23 +131,15 @@ function useStudySession() {
         
         for (let i = 0; i < words.length; i++) {
             const word = words[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            // Regex to find whole words, not substrings
             const regex = new RegExp(`(?<=\\s|^)${word}(?=\\s|$)`, 'i');
             const subtext = text.substring(currentIndex);
             const match = subtext.search(regex);
             
-            if (match === -1) {
-              // If a word is not found, the sequence is broken
-              return -1;
-            }
+            if (match === -1) return -1;
             
             const matchIndex = currentIndex + match;
-
-            if (i === 0) {
-                firstWordIndex = matchIndex;
-            }
+            if (i === 0) firstWordIndex = matchIndex;
             
-            // Move the cursor forward
             const matchedWord = subtext.substring(match).match(regex)![0];
             currentIndex = matchIndex + matchedWord.length;
         }
@@ -148,7 +148,6 @@ function useStudySession() {
 
     let startIndex = findTitleIndex(fullText, entry.title);
     if (startIndex === -1) {
-        // Fallback for titles that might be inside other words or have weird formatting
         const simpleIndex = fullText.toLowerCase().indexOf(entry.title.toLowerCase());
         if (simpleIndex === -1) return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
         startIndex = simpleIndex;
@@ -158,36 +157,26 @@ function useStudySession() {
     let endIndex = fullText.length;
     
     if (nextEntry) {
-      // Start searching for the next title *after* the current one has started.
       const nextTitleIndex = findTitleIndex(fullText, nextEntry.title, startIndex + entry.title.length);
       if (nextTitleIndex !== -1) {
         endIndex = nextTitleIndex;
       }
     }
     return fullText.substring(startIndex, endIndex);
-  }, []);
+  }, [fullText, session, selectedTocTitle]);
   
-  // Effect to load chapter text when ToC selection changes
+  // Effect to reset AI features when the text changes
   useEffect(() => {
-    if (session && selectedTocTitle) {
-      const chapterText = findTextForTocEntry(session.fullText, session.tableOfContents, selectedTocTitle);
-      setCurrentText(chapterText);
-
-      // Reset AI features for the new section
-      setFlashcards(null);
-      setAudioSrc(null);
-      setIsSpeaking(false);
-      setHasGeneratedAudio(false);
-      if (audioRef.current) {
-          audioRef.current.pause();
-          audioRef.current = null;
-      }
-    } else if (session) {
-       setCurrentText('Welcome! Select a chapter to start.');
-    } else {
-       setCurrentText('');
+    // Reset AI features for the new section
+    setFlashcards(null);
+    setAudioSrc(null);
+    setIsSpeaking(false);
+    setHasGeneratedAudio(false);
+    if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
     }
-  }, [selectedTocTitle, session, findTextForTocEntry]); 
+  }, [currentText]); // This effect now correctly depends on the memoized `currentText`
 
   const handlePlayPauseAudio = async () => {
     if (isSpeaking) {
@@ -196,21 +185,18 @@ function useStudySession() {
       return;
     }
 
-    // If we have audio, just play it
     if (audioSrc && audioRef.current) {
       audioRef.current.play();
       setIsSpeaking(true);
       return;
     }
 
-    // Otherwise, generate it
     setIsGeneratingAudio(true);
     setLoadingMessage('Generating audio...');
     try {
       const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4500));
       setAudioSrc(generatedAudioSrc);
-      setHasGeneratedAudio(true); // Mark that audio has been generated
-      // The audio element will be created and played via a new effect
+      setHasGeneratedAudio(true);
     } catch (e: any) {
       console.error(e);
       toast({ variant: 'destructive', title: 'Audio Generation Failed', description: e.message });
@@ -228,7 +214,7 @@ function useStudySession() {
       audio.play();
       setIsSpeaking(true);
       audio.onended = () => setIsSpeaking(false);
-      audio.onpause = () => setIsSpeaking(false); // Also set to false if user pauses via controls
+      audio.onpause = () => setIsSpeaking(false);
     }
   }, [audioSrc, isSpeaking]);
 
@@ -260,6 +246,7 @@ function useStudySession() {
     selectedTocTitle,
     setSelectedTocTitle,
     currentText,
+    fullText,
     flashcards,
     handleGenerateFlashcards,
     handlePlayPauseAudio,
@@ -281,6 +268,7 @@ export default function StudyPage(): ReactElement {
     selectedTocTitle,
     setSelectedTocTitle,
     currentText,
+    fullText,
     flashcards,
     handleGenerateFlashcards,
     handlePlayPauseAudio,
@@ -388,7 +376,7 @@ export default function StudyPage(): ReactElement {
       <main className={`flex-1 flex flex-col overflow-hidden ${isMobile ? 'pt-14' : ''}`}>
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
             <ScrollArea className="flex-1">
-              <TextViewer text={currentText} title={selectedTocTitle || ''} fullText={session.fullText}/>
+              <TextViewer text={currentText} title={selectedTocTitle || ''} fullText={fullText || ''}/>
             </ScrollArea>
 
             {/* AI Tools Panel */}
