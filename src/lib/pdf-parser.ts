@@ -81,5 +81,3 @@ export async function extractTextFromPages(url: string, startPage: number, endPa
     
     return pageTexts.join('\n\n');
 }
-
-    

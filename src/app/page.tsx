@@ -143,7 +143,7 @@ function useStudySession() {
         audioRef.current.pause();
       }
     };
-  }, [audioSrc, isGeneratingAudio, isSpeaking]);
+  }, [audioSrc]);
 
 
   const handlePlayPauseAudio = async () => {
@@ -168,7 +168,6 @@ function useStudySession() {
     } catch (e: any) {
       console.error(e);
       toast({ variant: 'destructive', title: 'Audio Generation Failed', description: e.message });
-      setIsGeneratingAudio(false);
     } finally {
       setIsGeneratingAudio(false);
     }
@@ -423,5 +422,3 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
-
-    
