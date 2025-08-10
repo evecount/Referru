@@ -7,37 +7,35 @@ import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/ap
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 /**
- * Extracts all text content from a given PDF file.
+ * Extracts all text content from a given PDF file URL.
  * @param source - A URL string pointing to a PDF.
  * @returns A promise that resolves to the full text content of the PDF.
  */
 export async function extractTextFromPDF(source: string): Promise<string> {
-    const response = await fetch(source);
-    if (!response.ok) {
-        throw new Error(`Failed to fetch PDF from ${source}: ${response.statusText}`);
-    }
-    const arrayBuffer = await response.arrayBuffer();
-    
-    // Pass the raw data as a Uint8Array to the PDF.js getDocument method.
-    const getDocumentTask = pdfjs.getDocument(new Uint8Array(arrayBuffer));
+    const getDocumentTask = pdfjs.getDocument(source);
 
     const pdf: PDFDocumentProxy = await getDocumentTask.promise;
     let fullText = '';
 
+    const pagePromises: Promise<string>[] = [];
     for (let i = 1; i <= pdf.numPages; i++) {
-        try {
-            const page = await pdf.getPage(i);
-            const textContent = await page.getTextContent();
-            const pageText = textContent.items.map(item => (item as TextItem).str).join(' ');
-            fullText += pageText + '\n\n';
-            // It's generally recommended not to call cleanup on pages as it can be managed by the library.
-        } catch (pageError) {
-            console.error(`Error processing page ${i}:`, pageError);
-            // Continue processing other pages even if one fails
-        }
+        pagePromises.push(
+            pdf.getPage(i).then(async (page) => {
+                const textContent = await page.getTextContent();
+                // We are not calling page.cleanup() here as it is often handled automatically
+                // and can sometimes cause issues if called prematurely.
+                return textContent.items.map(item => (item as TextItem).str).join(' ');
+            }).catch(pageError => {
+                 console.error(`Error processing page ${i}:`, pageError);
+                 return ''; // Return empty string for pages that fail
+            })
+        );
     }
     
-    // Destroy the PDF document to free up memory
+    const pageTexts = await Promise.all(pagePromises);
+    fullText = pageTexts.join('\n\n');
+    
+    // Destroy the PDF document to free up memory after all pages are processed
     await pdf.destroy();
 
     return fullText;

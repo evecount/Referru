@@ -40,23 +40,18 @@ export default function Home(): ReactElement {
   }, []);
   
   const handlePdfLoad = useCallback(async (): Promise<void> => {
-    if (isLoading) return;
-
     setIsLoading(true);
     setError('');
-    setBookText('');
-    setTableOfContents([]);
 
     try {
         const text = await extractTextFromPDF(PRELOADED_TEXTBOOK_PATH);
+        if (!text || text.trim() === '') {
+            throw new Error("No text was extracted from the PDF. The file might be empty or corrupted.");
+        }
         setBookText(text);
 
-        if (text) {
-          const toc = await extractTableOfContents(text);
-          setTableOfContents(toc);
-        } else {
-            throw new Error("No text was extracted from the PDF.");
-        }
+        const toc = await extractTableOfContents(text);
+        setTableOfContents(toc);
 
     } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'An unknown error occurred.';
@@ -64,8 +59,10 @@ export default function Home(): ReactElement {
         toast({
             variant: 'destructive',
             title: 'PDF Error',
-            description: `Could not process the PDF. ${message}`,
+            description: `Could not process the PDF. Please ensure the file exists at ${PRELOADED_TEXTBOOK_PATH} and is not corrupted.`,
         });
+        setBookText('');
+        setTableOfContents([]);
     } finally {
         setIsLoading(false);
     }
@@ -74,32 +71,43 @@ export default function Home(): ReactElement {
 
   // Effect to load the preloaded textbook if no book is currently loaded
   useEffect(() => {
-    if (isClient && !bookText && !isLoading) { 
+    if (isClient && !bookText && !isLoading && !error) { 
         handlePdfLoad();
     }
-  }, [isClient, bookText, isLoading, handlePdfLoad]);
+  }, [isClient, bookText, isLoading, error, handlePdfLoad]);
 
   const handleSectionSelect = (title: string) => {
     if (!bookText || !tableOfContents || tableOfContents.length === 0) return;
   
     const sectionIndex = tableOfContents.findIndex(entry => entry.title === title);
-    if (sectionIndex === -1) return;
+    if (sectionIndex === -1) {
+        setSelectedText(`Content for "${title}" not found.`);
+        return;
+    };
   
     setCurrentSectionTitle(title);
   
     const sectionStartIdentifier = title;
-    const nextSection = tableOfContents[sectionIndex + 1];
+    // Find the *next* entry that is of the same or higher level to determine the section's end
+    let nextSection: TableOfContentsEntry | undefined = undefined;
+    for (let i = sectionIndex + 1; i < tableOfContents.length; i++) {
+        if (tableOfContents[i].level <= tableOfContents[sectionIndex].level) {
+            nextSection = tableOfContents[i];
+            break;
+        }
+    }
     const sectionEndIdentifier = nextSection ? nextSection.title : undefined;
   
     const startIndex = bookText.indexOf(sectionStartIdentifier);
     if (startIndex === -1) {
-      setSelectedText(`Content for "${title}" not found. This may be due to formatting differences.`);
+      setSelectedText(`Content for "${title}" not found. This may be due to formatting differences in the extracted text.`);
       return;
     }
   
     let endIndex;
     if (sectionEndIdentifier) {
-      endIndex = bookText.indexOf(sectionEndIdentifier, startIndex);
+      // Search for the end identifier *after* the start index
+      endIndex = bookText.indexOf(sectionEndIdentifier, startIndex + sectionStartIdentifier.length);
     }
   
     const sectionText = bookText.substring(startIndex, endIndex !== -1 ? endIndex : undefined);
@@ -162,7 +170,7 @@ export default function Home(): ReactElement {
             <h2 className="text-lg font-headline font-semibold">Table of Contents</h2>
           </div>
           <div className="flex-grow overflow-y-auto">
-            {isLoading && !bookText && (
+            {isLoading && !tableOfContents.length && (
                  <div className="p-4">
                     <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mt-8" />
                     <p className="text-center text-muted-foreground mt-2">Loading ToC...</p>
@@ -170,10 +178,10 @@ export default function Home(): ReactElement {
             )}
             {tocComponent}
             {error && !isLoading && (
-                 <div className="p-4 text-destructive">{error}</div>
+                 <div className="p-4 text-destructive-foreground bg-destructive rounded-md m-4">{error}</div>
             )}
-            {!isLoading && bookText && (!tableOfContents || tableOfContents.length === 0) && (
-                <div className="p-4 text-muted-foreground">No table of contents found.</div>
+            {!isLoading && !error && bookText && (!tableOfContents || tableOfContents.length === 0) && (
+                <div className="p-4 text-muted-foreground">No table of contents could be generated. The document might be scanned images instead of text.</div>
             )}
           </div>
             <div className="p-2 border-t">
@@ -189,7 +197,7 @@ export default function Home(): ReactElement {
              <div className="flex-grow flex items-center justify-center p-8">
                 <Alert variant="destructive" className="max-w-lg">
                     <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Error</AlertTitle>
+                    <AlertTitle>Error Loading Textbook</AlertTitle>
                     <AlertDescription>{error}</AlertDescription>
                      <Button onClick={handlePdfLoad} className="mt-4">Try Reloading</Button>
                 </Alert>
@@ -214,7 +222,6 @@ export default function Home(): ReactElement {
               <StudyControls selectedText={selectedText} />
             </>
           )}
-
         </main>
       </div>
     </div>
