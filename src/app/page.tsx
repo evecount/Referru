@@ -126,34 +126,20 @@ function useStudySession() {
     // This title matching can be brittle. A more robust solution might involve
     // fuzzy matching or character-level analysis if titles have variations.
     const findTitleIndex = (text: string, titleToFind: string, searchFrom = 0): number => {
-        const words = titleToFind.split(/\s+/).filter(Boolean);
-        if (words.length === 0) return -1;
-        let currentIndex = searchFrom;
-        let firstWordIndex = -1;
+        // Escape special regex characters from the title string
+        const escapedTitle = titleToFind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        // Create a regex that is more lenient about surrounding whitespace and case
+        const regex = new RegExp(escapedTitle, 'i');
         
-        for (let i = 0; i < words.length; i++) {
-            const word = words[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regex = new RegExp(`(?<=\\s|^)${word}(?=\\s|$)`, 'i');
-            const subtext = text.substring(currentIndex);
-            const match = subtext.search(regex);
-            
-            if (match === -1) return -1;
-            
-            const matchIndex = currentIndex + match;
-            if (i === 0) firstWordIndex = matchIndex;
-            
-            const matchedWord = subtext.substring(match).match(regex)![0];
-            currentIndex = matchIndex + matchedWord.length;
-        }
-        return firstWordIndex;
+        const subtext = text.substring(searchFrom);
+        const match = subtext.search(regex);
+        
+        return match !== -1 ? match + searchFrom : -1;
     }
 
     let startIndex = findTitleIndex(fullText, entry.title);
     if (startIndex === -1) {
-        // Fallback to a simpler, case-insensitive search if the regex fails
-        const simpleIndex = fullText.toLowerCase().indexOf(entry.title.toLowerCase());
-        if (simpleIndex === -1) return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
-        startIndex = simpleIndex;
+        return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
     }
     
     const nextEntry = toc[entryIndex + 1];
@@ -458,5 +444,3 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
-
-    
