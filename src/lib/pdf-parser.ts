@@ -1,4 +1,3 @@
-
 'use client';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
@@ -13,7 +12,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
  * @returns A promise that resolves to a PDFDocumentProxy object.
  */
 async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
-    // The simple proxy URL
+    // The simple proxy URL. This is a free, public proxy.
     const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
     
     // Use the proxy only for http/https URLs. Blob URLs are local and don't need it.
@@ -82,5 +81,3 @@ export async function extractTextFromPages(url: string, startPage: number, endPa
     
     return pageTexts.join('\n\n');
 }
-
-    

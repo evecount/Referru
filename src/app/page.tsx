@@ -25,7 +25,7 @@ import {
 import { useLocalStorage } from '@/hooks/use-local-storage';
 
 type StudySession = {
-  pdfSource: string;
+  pdfSource: string; // Always a URL (public or blob)
   pageCount: number;
 };
 
@@ -61,7 +61,7 @@ function useStudySession() {
       
       let sourceUrl: string;
       if (pdfSource instanceof File) {
-        // Blobs are temporary, but they are stable for the session.
+        // Blobs are temporary but stable for the session. Store the blob URL.
         sourceUrl = URL.createObjectURL(pdfSource);
       } else {
         sourceUrl = pdfSource;
@@ -70,7 +70,7 @@ function useStudySession() {
       const pageCount = await getPageCount(sourceUrl);
 
       if (pageCount === 0) {
-        throw new Error("Could not read the PDF. The file might be corrupted or in an unsupported format.");
+        throw new Error("Could not read the PDF. The file might be corrupted, empty, or in an unsupported format.");
       }
       
       const initialSession: StudySession = { pdfSource: sourceUrl, pageCount };
@@ -116,10 +116,11 @@ function useStudySession() {
   }
   
   const resetSession = () => {
-    // Revoke the blob URL to free up memory if it exists
+    // Revoke the blob URL to free up memory if it was created for a file upload
     if (session && session.pdfSource && session.pdfSource.startsWith('blob:')) {
       URL.revokeObjectURL(session.pdfSource);
     }
+    // Reset all state to initial values
     setSession(null);
     setCurrentText('');
     setCurrentSection(null);
@@ -169,6 +170,7 @@ function useStudySession() {
 
     setIsGeneratingAudio(true);
     try {
+      // Limit text to avoid overly long audio generation times/costs
       const generatedAudioSrc = await textToSpeech(currentText.substring(0, 4800));
       setAudioSrc(generatedAudioSrc);
     } catch (e: any) {
@@ -184,6 +186,7 @@ function useStudySession() {
     setIsGeneratingFlashcards(true);
     setFlashcards(null);
     try {
+      // Limit text to avoid overly long processing times/costs
       const generatedFlashcards = await generateFlashcards(currentText.substring(0, 30000));
       setFlashcards(generatedFlashcards);
       if(generatedFlashcards.length === 0) {
