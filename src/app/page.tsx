@@ -126,6 +126,8 @@ function useStudySession() {
     setFlashcards(null);
     setAudioSrc(null);
     setIsSpeaking(false);
+    setIsGeneratingAudio(false);
+    setIsGeneratingFlashcards(false);
   };
 
   // Effect to handle playing audio when src is ready
