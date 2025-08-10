@@ -7,45 +7,42 @@ import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/ap
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 /**
- * Extracts all text content from a given PDF file.
+ * Loads a PDF document from a given source.
  * @param source - A File object or a URL string pointing to a PDF.
- * @returns A promise that resolves to the full text content of the PDF.
+ * @returns A promise that resolves to the PDFDocumentProxy object.
  */
-export async function extractTextFromPDF(source: File | string): Promise<string> {
-  let pdfDataSource: { data: Uint8Array };
+export async function loadPdfDocument(source: File | string): Promise<PDFDocumentProxy> {
+  let pdfDataSource: { data: Uint8Array } | string;
 
   if (typeof source === 'string') {
-    // It's a URL, so fetch it
-    const response = await fetch(source);
-    if (!response.ok) {
-        throw new Error(`Failed to fetch PDF: ${response.statusText}`);
-    }
-    const arrayBuffer = await response.arrayBuffer();
-    pdfDataSource = { data: new Uint8Array(arrayBuffer) };
+    // It's a URL, pdf.js can handle it directly
+    pdfDataSource = source;
   } else {
-    // It's a File object
+    // It's a File object, convert to Uint8Array
     const arrayBuffer = await source.arrayBuffer();
     pdfDataSource = { data: new Uint8Array(arrayBuffer) };
   }
   
   const getDocumentTask = pdfjs.getDocument(pdfDataSource);
+  return getDocumentTask.promise;
+}
 
-  const pdf: PDFDocumentProxy = await getDocumentTask.promise;
-  let fullText = '';
 
-  for (let i = 1; i <= pdf.numPages; i++) {
+/**
+ * Extracts all text content from a single page of a PDF document.
+ * @param pdfDoc - The PDFDocumentProxy object.
+ * @param pageNumber - The 1-based index of the page to extract text from.
+ * @returns A promise that resolves to the text content of the page.
+ */
+export async function extractTextFromPage(pdfDoc: PDFDocumentProxy, pageNumber: number): Promise<string> {
     try {
-      const page = await pdf.getPage(i);
+      const page = await pdfDoc.getPage(pageNumber);
       const textContent = await page.getTextContent();
       const pageText = textContent.items.map(item => (item as TextItem).str).join(' ');
-      fullText += pageText + '\n\n';
-      // It's good practice to cleanup the page when you're done
       page.cleanup();
+      return pageText;
     } catch (error) {
-      console.error(`Error processing page ${i}:`, error);
-      // Decide if you want to skip the page or stop the whole process
+      console.error(`Error processing page ${pageNumber}:`, error);
+      return `Error extracting text from page ${pageNumber}.`;
     }
-  }
-  
-  return fullText;
 }
