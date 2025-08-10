@@ -6,14 +6,15 @@ import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/ap
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 /**
- * Creates a PDF document proxy from a source (URL or File object).
- * @param source A URL string or a File object.
+ * Creates a PDF document proxy from a source URL.
+ * It uses a CORS proxy for non-blob URLs to prevent cross-origin issues.
+ * @param source A URL string (can be a public URL or a local blob URL).
  * @returns A promise that resolves to a PDFDocumentProxy object.
  */
 async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
     const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
     
-    // Use the proxy for http URLs, but not for blob URLs (which are local)
+    // Use the proxy for http/https URLs, but not for blob URLs (which are local)
     const finalUrl = source.startsWith('http') ? proxyUrl + source : source;
 
     const loadingTask = pdfjs.getDocument({ 

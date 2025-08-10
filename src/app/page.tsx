@@ -143,7 +143,7 @@ function useStudySession() {
         audioRef.current.pause();
       }
     };
-  }, [audioSrc, isGeneratingAudio]);
+  }, [audioSrc, isGeneratingAudio, isSpeaking]);
 
 
   const handlePlayPauseAudio = async () => {
@@ -332,7 +332,7 @@ export default function StudyPage(): ReactElement {
         </main>
       )}
 
-      {error && (
+      {error && !currentText && (
         <div className="p-4">
           <Card className="w-full bg-destructive/10 border-destructive/50">
               <CardHeader>
