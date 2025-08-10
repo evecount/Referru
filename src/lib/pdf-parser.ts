@@ -1,7 +1,7 @@
 
 'use client';
 import * as pdfjs from 'pdfjs-dist';
-import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
+import type { PDFDocumentProxy, TextItem, getDocument } from 'pdfjs-dist/types/src/display/api';
 
 // The worker is sourced from a CDN to avoid build configuration issues.
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
@@ -12,7 +12,17 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
  * @returns A promise that resolves to the full text content of the PDF.
  */
 export async function extractTextFromPDF(source: File | string): Promise<string> {
-    const loadingTask = pdfjs.getDocument(source);
+    
+    let loadingTask: ReturnType<typeof getDocument>;
+
+    if (typeof source === 'string') {
+        // If the source is a URL string
+        loadingTask = pdfjs.getDocument(source);
+    } else {
+        // If the source is a File object, read it as an ArrayBuffer
+        const arrayBuffer = await source.arrayBuffer();
+        loadingTask = pdfjs.getDocument(arrayBuffer);
+    }
   
     const pdf: PDFDocumentProxy = await loadingTask.promise;
     let fullText = '';
@@ -40,7 +50,7 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
     fullText = pageTexts.join('\n\n');
   
     // Destroy the PDF document object to release memory
-    await pdf.destroy();
+    await loadingTask.destroy();
   
     return fullText;
 }
