@@ -1,7 +1,9 @@
+
 'use client';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
 
+// The worker is sourced from a CDN to avoid build configuration issues.
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
 
 /**
@@ -10,7 +12,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
  * @returns A promise that resolves to the full text content of the PDF.
  */
 export async function extractTextFromPDF(source: File | string): Promise<string> {
-  let pdfDataSource: Parameters<typeof pdfjs.getDocument>[0];
+  let pdfDataSource: Uint8Array;
 
   if (typeof source === 'string') {
     // It's a URL, so fetch it
@@ -18,10 +20,12 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
     if (!response.ok) {
         throw new Error(`Failed to fetch PDF: ${response.statusText}`);
     }
-    pdfDataSource = await response.arrayBuffer();
+    const arrayBuffer = await response.arrayBuffer();
+    pdfDataSource = new Uint8Array(arrayBuffer);
   } else {
     // It's a File object
-    pdfDataSource = await source.arrayBuffer();
+    const arrayBuffer = await source.arrayBuffer();
+    pdfDataSource = new Uint8Array(arrayBuffer);
   }
   
   const getDocumentTask = pdfjs.getDocument(pdfDataSource);
@@ -44,7 +48,7 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
   }
 
   // It's good practice to destroy the PDF document object when you're done
-  pdf.destroy();
-
+  // pdf.destroy() is not a function in the version we're using.
+  
   return fullText;
 }
