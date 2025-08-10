@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, ReactElement, useRef, useMemo } from 'react';
+import { useState, useEffect, ReactElement, useRef, useMemo, useCallback } from 'react';
 import { Bot, BrainCircuit, BookUp, Menu, Loader2, Play, Pause } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -123,6 +123,8 @@ function useStudySession() {
     if (entryIndex === -1) return "Chapter not found.";
 
     const entry = toc[entryIndex];
+    // This title matching can be brittle. A more robust solution might involve
+    // fuzzy matching or character-level analysis if titles have variations.
     const findTitleIndex = (text: string, titleToFind: string, searchFrom = 0): number => {
         const words = titleToFind.split(/\s+/).filter(Boolean);
         if (words.length === 0) return -1;
@@ -148,6 +150,7 @@ function useStudySession() {
 
     let startIndex = findTitleIndex(fullText, entry.title);
     if (startIndex === -1) {
+        // Fallback to a simpler, case-insensitive search if the regex fails
         const simpleIndex = fullText.toLowerCase().indexOf(entry.title.toLowerCase());
         if (simpleIndex === -1) return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
         startIndex = simpleIndex;
@@ -157,6 +160,7 @@ function useStudySession() {
     let endIndex = fullText.length;
     
     if (nextEntry) {
+      // Start searching for the next chapter's title only after the current chapter's title
       const nextTitleIndex = findTitleIndex(fullText, nextEntry.title, startIndex + entry.title.length);
       if (nextTitleIndex !== -1) {
         endIndex = nextTitleIndex;
@@ -216,7 +220,7 @@ function useStudySession() {
       audio.onended = () => setIsSpeaking(false);
       audio.onpause = () => setIsSpeaking(false);
     }
-  }, [audioSrc, isSpeaking]);
+  }, [audioSrc]);
 
   const handleGenerateFlashcards = async () => {
     setIsGeneratingFlashcards(true);
@@ -319,15 +323,15 @@ export default function StudyPage(): ReactElement {
   );
 
   if (!hasMounted) {
+    // Render a placeholder or loader on the server and initial client render
+    // to avoid hydration mismatch.
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
         <div className="text-center mb-8">
             <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
             <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
         </div>
-        <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoading} />
-        {isLoading && <p className="mt-4 text-primary animate-pulse">{loadingMessage}</p>}
-        {error && <p className="mt-4 text-destructive">{error}</p>}
+        <Loader2 className="h-12 w-12 text-primary animate-spin" />
       </main>
     );
   }
@@ -454,3 +458,5 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
+
+    
