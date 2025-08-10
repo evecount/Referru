@@ -289,7 +289,7 @@ export default function StudyPage(): ReactElement {
     isSpeaking,
     hasGeneratedAudio
   } = useStudySession();
-  const isMobile = useIsMobile();
+  const { isMobile, hasMounted } = useIsMobile();
   const [isTocOpen, setIsTocOpen] = useState(false);
 
 
@@ -344,6 +344,11 @@ export default function StudyPage(): ReactElement {
         {error && <p className="mt-4 text-destructive">{error}</p>}
       </main>
     );
+  }
+
+  // Prevent rendering client-side-only UI until mounted
+  if (!hasMounted) {
+    return null; // Or a loading spinner
   }
 
   return (
