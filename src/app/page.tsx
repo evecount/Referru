@@ -72,10 +72,9 @@ function useStudySession() {
       let toc = await extractTableOfContents(extractedText);
 
       // If text-based ToC fails, try visual analysis (OCR)
-      if (toc.length === 0) {
-        const visualToc = await extractTocViaOcr(pdfSource, () => {
-          setLoadingMessage('Standard analysis failed. Trying visual analysis (OCR)...');
-        });
+      if (!toc || toc.length === 0) {
+        setLoadingMessage('Standard analysis failed. Trying visual analysis (OCR)...');
+        const visualToc = await extractTocViaOcr(pdfSource);
         if(visualToc && visualToc.length > 0) {
           toc = visualToc;
         } else {
@@ -111,33 +110,44 @@ function useStudySession() {
   };
 
   const findTextForTocEntry = useCallback((text: string, toc: TableOfContentsEntry[], title: string) => {
+      if (!text || !toc || !title) return "";
       const entryIndex = toc.findIndex(e => e.title === title);
       if (entryIndex === -1) return "Chapter not found.";
       const entry = toc[entryIndex];
       
-      const findTitleIndex = (textToSearch: string, titleToFind: string, searchFrom = 0): number => {
-          const escapedTitle = titleToFind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const regex = new RegExp(`[\\s\\n]${escapedTitle}[\\s\\n]`, 'i');
-          const subtext = textToSearch.substring(searchFrom);
-          const match = subtext.search(regex);
-          return match !== -1 ? match + searchFrom + 1 : -1;
-      }
+      // This function needs to be robust. Escape special regex characters from the title.
+      const escapeRegExp = (string:string) => string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedTitle = escapeRegExp(entry.title);
 
-      let startIndex = findTitleIndex(text, entry.title);
+      // Look for the title as a standalone line or heading.
+      // The regex looks for the title surrounded by newlines, or at the start/end of the text.
+      // It's case-insensitive.
+      const titleRegex = new RegExp(`(^|\\n)\\s*${escapedTitle}\\s*(\\n|$)`, 'i');
+      const match = text.match(titleRegex);
+      
+      let startIndex = match ? text.indexOf(match[0]) : -1;
       
       if (startIndex === -1) {
-          return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
+          // Fallback: If the regex fails, try a simple indexOf.
+          startIndex = text.toLowerCase().indexOf(entry.title.toLowerCase());
+          if (startIndex === -1) {
+            return `Could not find the beginning of the chapter "${entry.title}" in the text.`;
+          }
       }
       
       let endIndex = text.length;
       let nextEntryIndex = entryIndex + 1;
       
+      // Find the start of the next chapter at the same or higher level to determine the end of the current chapter.
       while(nextEntryIndex < toc.length) {
         const nextEntry = toc[nextEntryIndex];
         if (nextEntry.level <= entry.level) {
-            const nextTitleIndex = findTitleIndex(text, nextEntry.title, startIndex + entry.title.length);
-            if (nextTitleIndex !== -1) {
-                endIndex = nextTitleIndex;
+            const escapedNextTitle = escapeRegExp(nextEntry.title);
+            const nextTitleRegex = new RegExp(`(^|\\n)\\s*${escapedNextTitle}\\s*(\\n|$)`, 'i');
+            const nextMatch = text.substring(startIndex + match![0].length).match(nextTitleRegex);
+            
+            if (nextMatch) {
+                endIndex = startIndex + match![0].length + text.substring(startIndex + match![0].length).indexOf(nextMatch[0]);
                 break;
             }
         }
@@ -163,7 +173,7 @@ function useStudySession() {
         audioRef.current.pause();
         audioRef.current = null;
     }
-  }, [currentText]);
+  }, [selectedTocTitle, setFlashcards, setHasGeneratedAudio]); // Depend on selectedTocTitle to reset state
 
   const handlePlayPauseAudio = async () => {
     if (isSpeaking) {

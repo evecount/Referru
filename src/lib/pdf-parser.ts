@@ -33,7 +33,6 @@ async function renderPageToImage(page: PDFPageProxy): Promise<string> {
 /**
  * Extracts all text content from a given PDF file.
  * @param source - A File object or a URL string pointing to a PDF.
- * @param onVisualAnalysisStart - A callback to notify the UI that visual analysis is starting.
  * @returns A promise that resolves to the full text content of the PDF.
  */
 export async function extractTextFromPDF(source: File | string): Promise<string> {
@@ -41,7 +40,10 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
     let loadingTask: ReturnType<typeof getDocument>;
 
     if (typeof source === 'string') {
-        loadingTask = pdfjs.getDocument({ url: source, CMapReaderFactory: null, StandardFontDataFactory: null });
+        // To avoid CORS issues in the browser, we tell pdf.js to use a proxy.
+        // This is a simple, free CORS proxy that can be used for development.
+        const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
+        loadingTask = pdfjs.getDocument({ url: proxyUrl + source, CMapReaderFactory: null, StandardFontDataFactory: null });
     } else {
         const arrayBuffer = await source.arrayBuffer();
         loadingTask = pdfjs.getDocument({ data: arrayBuffer, CMapReaderFactory: null, StandardFontDataFactory: null });
@@ -81,15 +83,14 @@ export async function extractTextFromPDF(source: File | string): Promise<string>
 /**
  * Tries to extract a ToC using visual analysis (OCR) on the first few pages.
  * @param source - A File object or a URL string pointing to a PDF.
- * @param onVisualAnalysisStart - Callback to inform the UI about the process change.
  * @returns A promise that resolves to a Table of Contents array or null.
  */
-export async function extractTocViaOcr(source: File | string, onVisualAnalysisStart: () => void): Promise<TableOfContentsEntry[] | null> {
-    onVisualAnalysisStart();
+export async function extractTocViaOcr(source: File | string): Promise<TableOfContentsEntry[] | null> {
     let loadingTask: ReturnType<typeof getDocument>;
 
     if (typeof source === 'string') {
-        loadingTask = pdfjs.getDocument({ url: source, CMapReaderFactory: null, StandardFontDataFactory: null });
+        const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
+        loadingTask = pdfjs.getDocument({ url: proxyUrl + source, CMapReaderFactory: null, StandardFontDataFactory: null });
     } else {
         const arrayBuffer = await source.arrayBuffer();
         loadingTask = pdfjs.getDocument({ data: arrayBuffer, CMapReaderFactory: null, StandardFontDataFactory: null });
@@ -100,19 +101,36 @@ export async function extractTocViaOcr(source: File | string, onVisualAnalysisSt
     let combinedToc: TableOfContentsEntry[] = [];
 
     for (let i = 1; i <= maxPagesToScan; i++) {
-        const page = await pdf.getPage(i);
-        const imageDataUri = await renderPageToImage(page);
-        const tocFromPage = await extractTableOfContentsFromImage(imageDataUri);
-        
-        if (tocFromPage && tocFromPage.length > 0) {
-            combinedToc = [...combinedToc, ...tocFromPage];
+        try {
+            const page = await pdf.getPage(i);
+            const imageDataUri = await renderPageToImage(page);
+            const tocFromPage = await extractTableOfContentsFromImage(imageDataUri);
+            
+            if (tocFromPage && tocFromPage.length > 0) {
+                combinedToc = [...combinedToc, ...tocFromPage];
+            }
+            page.cleanup();
+        } catch(e) {
+            console.error(`Error during visual analysis of page ${i}:`, e)
         }
-        page.cleanup();
     }
     
     if (pdf) {
       pdf.destroy();
     }
+
+    // A simple de-duplication step
+    if (combinedToc.length > 0) {
+      const uniqueTitles = new Set();
+      combinedToc = combinedToc.filter(entry => {
+        if(uniqueTitles.has(entry.title)){
+          return false;
+        }
+        uniqueTitles.add(entry.title);
+        return true;
+      })
+    }
+
 
     return combinedToc.length > 0 ? combinedToc : null;
 }
