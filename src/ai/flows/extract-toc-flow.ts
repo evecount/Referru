@@ -52,7 +52,8 @@ const tocExtractionFlow = ai.defineFlow(
     outputSchema: TableOfContentsSchema,
   },
   async (text) => {
-    const llmResponse = await tocExtractionPrompt(text.substring(0, 30000));
+    // ToC is usually at the beginning of the book, so limit the input text
+    const llmResponse = await tocExtractionPrompt(text.substring(0, 30000)); 
     return llmResponse.output || { entries: [] };
   }
 );
