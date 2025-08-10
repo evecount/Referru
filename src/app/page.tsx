@@ -66,6 +66,7 @@ export default function Home(): ReactElement {
   useEffect(() => {
     if (pdfDoc && currentPage > 0) {
       const extract = async () => {
+        setPageText(''); // Clear old text
         const text = await extractTextFromPage(pdfDoc, currentPage);
         setPageText(text);
       };
