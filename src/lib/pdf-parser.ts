@@ -10,12 +10,23 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 async function getPdfDocument(source: File | string): Promise<PDFDocumentProxy> {
     let loadingTask: ReturnType<typeof getDocument>;
 
+    // When a File object is stringified and stored in localStorage, it becomes a plain object.
+    // A real File object will have a `arrayBuffer` method. If it's a URL, it will be a string.
     if (typeof source === 'string') {
         const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
         loadingTask = pdfjs.getDocument({ url: proxyUrl + source, CMapReaderFactory: null, StandardFontDataFactory: null });
-    } else {
+    } else if (source instanceof File) {
         const arrayBuffer = await source.arrayBuffer();
         loadingTask = pdfjs.getDocument({ data: arrayBuffer, CMapReaderFactory: null, StandardFontDataFactory: null });
+    } else {
+        // Fallback for when the source is from localStorage and is a URL stored in the pdfSource object
+        const source_as_string = (source as any).name;
+        if(typeof source_as_string === 'string' && (source_as_string.startsWith('http') || source_as_string.startsWith('blob'))) {
+            const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
+            loadingTask = pdfjs.getDocument({ url: proxyUrl + source_as_string, CMapReaderFactory: null, StandardFontDataFactory: null });
+        } else {
+            throw new Error('Unsupported PDF source type. Please re-upload the file.');
+        }
     }
     return loadingTask.promise;
 }
