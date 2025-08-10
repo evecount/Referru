@@ -69,7 +69,7 @@ export default function Home(): ReactElement {
     } finally {
         setIsLoading(false);
     }
-}, [setBookText, setTableOfContents, toast, isLoading]);
+}, [setBookText, setTableOfContents, toast]);
 
 
   // Effect to load the preloaded textbook if no book is currently loaded
