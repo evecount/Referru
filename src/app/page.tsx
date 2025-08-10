@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
+import { useState, type ReactElement, useCallback, useEffect } from 'react';
 import { Loader2, AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
@@ -15,7 +15,7 @@ import { loadPdfDocument, extractTextFromPage } from '@/lib/pdf-parser';
 import { PdfPageViewer } from '@/components/app/pdf-page-viewer';
 
 
-const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang (2).pdf';
+const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang.pdf';
 
 export default function Home(): ReactElement {
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
