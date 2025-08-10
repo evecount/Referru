@@ -169,25 +169,24 @@ function useStudySession() {
   
   // Effect to load chapter text when ToC selection changes
   useEffect(() => {
-    if (!session || !selectedTocTitle) {
-      setCurrentText(selectedTocTitle === null && session?.fullText ? 'Welcome! Select a chapter to start.' : '');
-      return;
-    }
-    
-    const { fullText, tableOfContents } = session;
-    const chapterText = findTextForTocEntry(fullText, tableOfContents, selectedTocTitle);
-    setCurrentText(chapterText);
-    
-    // Reset AI features for the new section
-    setFlashcards(null);
-    setAudioSrc(null);
-    setIsSpeaking(false);
-    setHasGeneratedAudio(false);
-    if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-    }
+    if (session && selectedTocTitle) {
+      const chapterText = findTextForTocEntry(session.fullText, session.tableOfContents, selectedTocTitle);
+      setCurrentText(chapterText);
 
+      // Reset AI features for the new section
+      setFlashcards(null);
+      setAudioSrc(null);
+      setIsSpeaking(false);
+      setHasGeneratedAudio(false);
+      if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current = null;
+      }
+    } else if (session) {
+       setCurrentText('Welcome! Select a chapter to start.');
+    } else {
+       setCurrentText('');
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTocTitle, session]); 
 
@@ -224,15 +223,15 @@ function useStudySession() {
 
   // Effect to play audio once the source is set
   useEffect(() => {
-    if (audioSrc && !audioRef.current) {
+    if (audioSrc && !isSpeaking) {
       const audio = new Audio(audioSrc);
       audioRef.current = audio;
       audio.play();
       setIsSpeaking(true);
       audio.onended = () => setIsSpeaking(false);
-      audio.onpause = () => setIsSpeaking(false);
+      audio.onpause = () => setIsSpeaking(false); // Also set to false if user pauses via controls
     }
-  }, [audioSrc]);
+  }, [audioSrc, isSpeaking]);
 
   const handleGenerateFlashcards = async () => {
     setIsGeneratingFlashcards(true);
@@ -332,7 +331,7 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 
-  if (!session) {
+  if (!hasMounted) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
         <div className="text-center mb-8">
@@ -346,9 +345,18 @@ export default function StudyPage(): ReactElement {
     );
   }
 
-  // Prevent rendering client-side-only UI until mounted
-  if (!hasMounted) {
-    return null; // Or a loading spinner
+  if (!session) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
+        <div className="text-center mb-8">
+            <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
+            <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
+        </div>
+        <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoading} />
+        {isLoading && <p className="mt-4 text-primary animate-pulse">{loadingMessage}</p>}
+        {error && <p className="mt-4 text-destructive">{error}</p>}
+      </main>
+    );
   }
 
   return (
@@ -459,3 +467,5 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
+
+    
