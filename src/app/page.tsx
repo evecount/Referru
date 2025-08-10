@@ -83,11 +83,6 @@ function useStudySession() {
       console.error(e);
       const errorMessage = e.message || 'An unknown error occurred during processing.';
       setError(errorMessage);
-      toast({
-        variant: 'destructive',
-        title: 'Error processing PDF',
-        description: errorMessage,
-      });
       setSession(null); // Clear session on error
       setFullText(null);
     } finally {
@@ -359,7 +354,16 @@ export default function StudyPage(): ReactElement {
         </div>
         <PdfLoader onPdfLoad={handlePdfLoad} isLoading={isLoading} />
         {isLoading && <p className="mt-4 text-primary animate-pulse">{loadingMessage}</p>}
-        {error && <p className="mt-4 text-destructive text-center max-w-md">{error}</p>}
+        {error && (
+            <Card className="mt-4 w-full max-w-lg bg-destructive/10 border-destructive/50">
+                <CardHeader>
+                    <CardTitle className="text-destructive">Error Processing PDF</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-destructive/90">{error}</p>
+                </CardContent>
+            </Card>
+        )}
       </main>
     );
   }

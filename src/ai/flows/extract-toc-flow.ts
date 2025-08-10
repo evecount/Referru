@@ -70,3 +70,4 @@ export async function extractTableOfContents(text: string): Promise<TableOfConte
   const result = await tocExtractionFlow(text);
   return result.entries;
 }
+
