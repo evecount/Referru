@@ -1,261 +1,228 @@
 
 'use client';
 
-import { useState, type ReactElement, useCallback, useEffect, useRef } from 'react';
-import { Loader2, AlertCircle, BookOpen, Play, Pause, BrainCircuit, RotateCcw } from 'lucide-react';
-import { Header } from '@/components/app/header';
-import { useToast } from '@/hooks/use-toast';
-import { extractTextFromPDF } from '@/lib/pdf-parser';
-import { useLocalStorage } from '@/hooks/use-local-storage';
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { generateStudySession, type StudySessionOutput } from '@/ai/flows/study-session-flow';
-import { FlashcardViewer } from '@/components/app/flashcard-viewer';
+import { useState, type ReactElement, useCallback, useEffect, useMemo, useRef } from 'react';
+import { Loader2, AlertCircle, Menu, X, Settings } from 'lucide-react';
 
-const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang (2).pdf';
-const TEXTBOOK_CHUNK_SIZE = 2000; // Number of characters to process at a time
+import { Header } from '@/components/app/header';
+import { TableOfContents } from '@/components/app/table-of-contents';
+import { TextViewer } from '@/components/app/text-viewer';
+import { StudyControls } from '@/components/app/study-controls';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useToast } from '@/hooks/use-toast';
+import { useLocalStorage } from '@/hooks/use-local-storage';
+
+import { extractTextFromPDF } from '@/lib/pdf-parser';
+import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
+import type { TableOfContentsEntry } from '@/types';
+
+const PRELOADED_TEXTBOOK_PATH = '/quantum-computation-and-quantum-information-nielsen-chuang.pdf';
 
 export default function Home(): ReactElement {
   const [bookText, setBookText] = useLocalStorage<string>('bookText', '');
-  const [isLoadingText, setIsLoadingText] = useState<boolean>(false);
+  const [tableOfContents, setTableOfContents] = useLocalStorage<TableOfContentsEntry[]>('tableOfContents', []);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
+  const [isTocOpen, setIsTocOpen] = useState<boolean>(true);
   const [isClient, setIsClient] = useState(false);
-
-  // Study Session State
-  const [currentChunkIndex, setCurrentChunkIndex] = useLocalStorage('currentChunkIndex', 0);
-  const [currentTextChunk, setCurrentTextChunk] = useState('');
-  const [isGeneratingSession, setIsGeneratingSession] = useState(false);
-  const [sessionData, setSessionData] = useState<StudySessionOutput | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [selectedText, setSelectedText] = useState<string>('');
+  const [currentSectionTitle, setCurrentSectionTitle] = useState<string>('');
 
   const { toast } = useToast();
-  
-  // Set isClient to true only on the client-side
+  const mainContentRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     setIsClient(true);
+    if (window.innerWidth < 768) {
+        setIsTocOpen(false);
+    }
   }, []);
-
+  
   const handlePdfLoad = useCallback(async (): Promise<void> => {
-    if (isLoadingText) return;
-    setIsLoadingText(true);
+    if (isLoading) return;
+
+    setIsLoading(true);
     setError('');
-    
-    // Clear all previous state
     setBookText('');
-    setSessionData(null);
-    setCurrentChunkIndex(0);
-    setCurrentTextChunk('');
+    setTableOfContents([]);
 
     try {
-      const extractedText = await extractTextFromPDF(PRELOADED_TEXTBOOK_PATH);
-      setBookText(extractedText);
+        const text = await extractTextFromPDF(PRELOADED_TEXTBOOK_PATH);
+        setBookText(text);
+
+        const toc = await extractTableOfContents(text);
+        setTableOfContents(toc);
+
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'An unknown error occurred.';
-      setError(`Failed to load PDF: ${message}`);
-      toast({
-        variant: 'destructive',
-        title: 'PDF Loading Error',
-        description: `Could not process the PDF. ${message}`,
-      });
+        const message = err instanceof Error ? err.message : 'An unknown error occurred.';
+        setError(`Failed to load or process PDF: ${message}`);
+        toast({
+            variant: 'destructive',
+            title: 'PDF Error',
+            description: `Could not process the PDF. ${message}`,
+        });
     } finally {
-      setIsLoadingText(false);
+        setIsLoading(false);
     }
-  }, [setBookText, setCurrentChunkIndex, toast, isLoadingText]);
-  
+}, [setBookText, setTableOfContents, toast, isLoading]);
+
+
   // Effect to load the preloaded textbook if no book is currently loaded
   useEffect(() => {
-    if (isClient && !bookText && !isLoadingText) { 
+    if (isClient && !bookText && !isLoading) { 
         handlePdfLoad();
     }
-  }, [isClient, bookText, isLoadingText, handlePdfLoad]);
+  }, [isClient, bookText, isLoading, handlePdfLoad]);
 
-  // Effect to set the current text chunk based on the book text and index
-  useEffect(() => {
-    if (bookText) {
-      const start = currentChunkIndex * TEXTBOOK_CHUNK_SIZE;
-      const end = start + TEXTBOOK_CHUNK_SIZE;
-      setCurrentTextChunk(bookText.substring(start, end));
-    }
-  }, [bookText, currentChunkIndex]);
-
-
-  const handleStartStudySession = useCallback(async () => {
-    if (!currentTextChunk) return;
-    
-    setIsGeneratingSession(true);
-    setSessionData(null);
-    setError('');
-
-    if (audioRef.current) {
-        audioRef.current.pause();
-    }
-
-    try {
-      const result = await generateStudySession({ text: currentTextChunk });
-      setSessionData(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'An unknown error occurred.';
-      setError(`Failed to generate study session: ${message}`);
-      toast({
-        variant: 'destructive',
-        title: 'Generation Error',
-        description: `Could not generate study session. ${message}`,
-      });
-    } finally {
-      setIsGeneratingSession(false);
-    }
-  }, [currentTextChunk, toast]);
-
-  // Auto-play audio when session data is available
-  useEffect(() => {
-    if (sessionData?.audioDataUri && audioRef.current) {
-      audioRef.current.play().catch(e => console.error("Audio play failed", e));
-    }
-  }, [sessionData]);
-
-  const handlePlayPause = useCallback(() => {
-    if (!audioRef.current) return;
-    if (isPlaying) {
-      audioRef.current.pause();
-    } else {
-      audioRef.current.play();
-    }
-    setIsPlaying(!isPlaying);
-  }, [isPlaying]);
+  const handleSectionSelect = (title: string) => {
+    if (!bookText || !tableOfContents.length) return;
   
-  const handleStop = () => {
-     if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setIsPlaying(false);
+    const sectionIndex = tableOfContents.findIndex(entry => entry.title === title);
+    if (sectionIndex === -1) return;
+  
+    setCurrentSectionTitle(title);
+  
+    const sectionStartIdentifier = title;
+    const nextSection = tableOfContents[sectionIndex + 1];
+    const sectionEndIdentifier = nextSection ? nextSection.title : undefined;
+  
+    const startIndex = bookText.indexOf(sectionStartIdentifier);
+    if (startIndex === -1) {
+      // Fallback if title with potential markdown is not found
+      const cleanTitle = title.replace(/[^a-zA-Z0-9\s]/g, '');
+      const bookTextClean = bookText.replace(/[^a-zA-Z0-9\s]/g, '');
+      const newStartIndex = bookTextClean.indexOf(cleanTitle);
+       if (newStartIndex !== -1) {
+            // This is imperfect, but a reasonable fallback
+            // We can't reliably find the end without the original formatting
+             setSelectedText(bookText.substring(newStartIndex, newStartIndex + 5000));
+             return;
+       }
+      setSelectedText(`Content for "${title}" not found.`);
+      return;
     }
-  }
+  
+    let endIndex;
+    if (sectionEndIdentifier) {
+      endIndex = bookText.indexOf(sectionEndIdentifier, startIndex);
+    }
+  
+    const sectionText = bookText.substring(startIndex, endIndex !== -1 ? endIndex : undefined);
+    setSelectedText(sectionText);
 
-  const handleNextSection = () => {
-    if (audioRef.current) {
-        audioRef.current.pause();
+    if (mainContentRef.current) {
+        mainContentRef.current.scrollTop = 0;
     }
-    setSessionData(null);
-    setIsPlaying(false);
-    setCurrentChunkIndex(prev => prev + 1);
+    if (isClient && window.innerWidth < 768) {
+      setIsTocOpen(false);
+    }
   };
+
+  const tocComponent = useMemo(() => (
+    tableOfContents.length > 0 ? (
+      <TableOfContents
+        entries={tableOfContents}
+        onSectionSelect={handleSectionSelect}
+        activeSectionTitle={currentSectionTitle}
+      />
+    ) : null
+  ), [tableOfContents, currentSectionTitle]);
   
   if (!isClient) {
-    // Render a static loading state on the server to prevent hydration errors.
     return (
-       <div className="flex flex-col min-h-screen bg-background text-foreground">
+      <div className="flex flex-col min-h-screen bg-background">
         <Header />
-         <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-4xl flex flex-col items-center gap-8">
-            <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
-              <Loader2 className="h-12 w-12 animate-spin text-primary" />
-              <p className="font-headline text-lg">Loading Textbook Ace...</p>
-            </div>
-         </main>
+        <div className="flex-grow flex items-center justify-center">
+            <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        </div>
       </div>
     );
   }
-  
-  const showLoadingIndicator = isLoadingText || (isClient && !bookText);
 
   return (
-    <div className="flex flex-col min-h-screen bg-background text-foreground">
-      <Header />
-      <main className="container mx-auto px-4 py-8 flex-grow w-full max-w-4xl flex flex-col items-center gap-8">
-        {showLoadingIndicator && (
-           <div className="flex flex-col items-center gap-4 pt-16 text-muted-foreground">
-              <Loader2 className="h-12 w-12 animate-spin text-primary" />
-              <p className="font-headline text-lg">Loading your textbook...</p>
-            </div>
-        )}
+    <div className="flex flex-col h-screen bg-background font-body">
+      <Header>
+        <div className="flex items-center gap-2">
+            <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setIsTocOpen(!isTocOpen)}
+                className="md:hidden"
+            >
+                {isTocOpen ? <X /> : <Menu />}
+                <span className="sr-only">Toggle Table of Contents</span>
+            </Button>
+        </div>
+      </Header>
 
-        {error && !showLoadingIndicator && (
-           <Alert variant="destructive" className="w-full">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>An Error Occurred</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {bookText && !showLoadingIndicator && (
-          <div className="w-full flex flex-col gap-6">
-              <Card>
-                <CardHeader>
-                    <CardTitle className="font-headline text-2xl text-primary flex items-center gap-3">
-                        <BookOpen className="h-6 w-6"/>
-                        <span>Textbook Content</span>
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="font-body text-base leading-relaxed max-h-[50vh] overflow-y-auto p-4 border rounded-md">
-                        <p>{currentTextChunk || "Press 'Start Studying' to load the first section."}</p>
-                    </div>
-                </CardContent>
-              </Card>
-
-            {!sessionData && !isGeneratingSession && (
-                <div className="flex justify-center">
-                    <Button size="lg" onClick={handleStartStudySession}>
-                        <Play className="mr-2" /> Start Studying This Section
-                    </Button>
-                </div>
+      <div className="flex flex-grow overflow-hidden">
+        <aside
+          className={`
+            w-80 flex-shrink-0 bg-card border-r transition-all duration-300 ease-in-out
+            ${isTocOpen ? 'flex' : 'hidden'}
+            md:flex flex-col
+          `}
+        >
+          <div className="p-4 border-b">
+            <h2 className="text-lg font-headline font-semibold">Table of Contents</h2>
+          </div>
+          <div className="flex-grow overflow-y-auto">
+            {isLoading && !bookText && (
+                 <div className="p-4">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mt-8" />
+                    <p className="text-center text-muted-foreground mt-2">Loading ToC...</p>
+                 </div>
             )}
-            
-            {isGeneratingSession && (
-                 <div className="flex flex-col items-center gap-4 pt-8 text-muted-foreground">
-                    <Loader2 className="h-10 w-10 animate-spin text-primary" />
-                    <p className="font-headline text-lg">Preparing your study session...</p>
-                    <p className="text-sm">Generating audio and flashcards.</p>
-                </div>
+            {tocComponent}
+            {error && !isLoading && (
+                 <div className="p-4 text-destructive">{error}</div>
             )}
-
-            {sessionData && (
-                <div className="w-full flex flex-col gap-8">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="font-headline text-2xl text-primary flex items-center gap-3">
-                                <BrainCircuit className="h-6 w-6"/>
-                                <span>Quiz Yourself</span>
-                            </CardTitle>
-                        </CardHeader>
-                         <CardContent>
-                            {sessionData.flashcards.length > 0 ? (
-                                <FlashcardViewer flashcards={sessionData.flashcards} />
-                            ) : (
-                                <p className="text-muted-foreground text-center">No flashcards could be generated for this section.</p>
-                            )}
-                         </CardContent>
-                    </Card>
-
-                     <div className="flex flex-col items-center gap-4">
-                        <div className="flex items-center justify-center gap-4">
-                            <Button size="lg" onClick={handlePlayPause} className="w-32">
-                                {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8" />}
-                            </Button>
-                            <Button size="lg" variant="destructive" onClick={handleStop} className="w-32">
-                                Stop
-                            </Button>
-                        </div>
-                        <audio
-                            ref={audioRef}
-                            src={sessionData.audioDataUri}
-                            onPlay={() => setIsPlaying(true)}
-                            onPause={() => setIsPlaying(false)}
-                            onEnded={() => setIsPlaying(false)}
-                            className="hidden"
-                          />
-                    </div>
-                     <div className="w-full flex justify-center">
-                      <Button variant="outline" onClick={handleNextSection}>
-                         Continue to Next Section
-                      </Button>
-                    </div>
-                </div>
+            {!isLoading && bookText && tableOfContents.length === 0 && (
+                <div className="p-4 text-muted-foreground">No table of contents found.</div>
             )}
           </div>
-        )}
-      </main>
+            <div className="p-2 border-t">
+                <Button variant="ghost" className="w-full justify-start gap-2">
+                    <Settings className="h-4 w-4" />
+                    <span>Settings</span>
+                </Button>
+            </div>
+        </aside>
+
+        <main ref={mainContentRef} className="flex-grow flex flex-col overflow-y-auto">
+          {error && !isLoading && (
+             <div className="flex-grow flex items-center justify-center p-8">
+                <Alert variant="destructive" className="max-w-lg">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Error</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                     <Button onClick={handlePdfLoad} className="mt-4">Try Reloading</Button>
+                </Alert>
+             </div>
+          )}
+
+          {!bookText && isLoading && (
+            <div className="flex-grow flex flex-col items-center justify-center p-8">
+              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              <p className="text-lg text-muted-foreground mt-4 font-headline">Loading Textbook...</p>
+              <p className="text-sm text-muted-foreground">This may take a moment.</p>
+            </div>
+          )}
+          
+          {bookText && !error && (
+            <>
+              <TextViewer
+                text={selectedText}
+                title={currentSectionTitle}
+                fullText={bookText}
+              />
+              <StudyControls selectedText={selectedText} />
+            </>
+          )}
+
+        </main>
+      </div>
     </div>
   );
 }
