@@ -17,9 +17,9 @@ export async function extractTextFromPDF(source: string): Promise<string> {
         throw new Error(`Failed to fetch PDF from ${source}: ${response.statusText}`);
     }
     const arrayBuffer = await response.arrayBuffer();
-    const pdfData = new Uint8Array(arrayBuffer);
-
-    const getDocumentTask = pdfjs.getDocument({ data: pdfData });
+    
+    // Pass the raw data as a Uint8Array to the PDF.js getDocument method.
+    const getDocumentTask = pdfjs.getDocument(new Uint8Array(arrayBuffer));
 
     const pdf: PDFDocumentProxy = await getDocumentTask.promise;
     let fullText = '';
@@ -30,7 +30,7 @@ export async function extractTextFromPDF(source: string): Promise<string> {
             const textContent = await page.getTextContent();
             const pageText = textContent.items.map(item => (item as TextItem).str).join(' ');
             fullText += pageText + '\n\n';
-            // pdf.js team recommends not calling cleanup() on pages.
+            // It's generally recommended not to call cleanup on pages as it can be managed by the library.
         } catch (pageError) {
             console.error(`Error processing page ${i}:`, pageError);
             // Continue processing other pages even if one fails
@@ -38,7 +38,7 @@ export async function extractTextFromPDF(source: string): Promise<string> {
     }
     
     // Destroy the PDF document to free up memory
-    pdf.destroy();
+    await pdf.destroy();
 
     return fullText;
 }
