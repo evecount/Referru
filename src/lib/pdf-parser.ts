@@ -1,3 +1,4 @@
+
 'use client';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
@@ -80,3 +81,5 @@ export async function extractTextFromPages(url: string, startPage: number, endPa
     
     return pageTexts.join('\n\n');
 }
+
+    

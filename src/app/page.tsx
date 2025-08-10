@@ -204,9 +204,9 @@ function useStudySession() {
     flashcards,
     handleGenerateFlashcards,
     isGeneratingFlashcards,
+    isGeneratingAudio,
     handlePlayPauseAudio,
     isSpeaking,
-    isGeneratingAudio,
   };
 }
 
@@ -423,3 +423,5 @@ export default function StudyPage(): ReactElement {
     </div>
   );
 }
+
+    
