@@ -276,7 +276,7 @@ const BookSelectionScreen = ({ onSelectBook }: { onSelectBook: (path: string, ti
                                 key={bookPath}
                                 variant="outline"
                                 className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
-                                onClick={() => onSelectBook(`/` + bookPath, title)}
+                                onClick={() => onSelectBook(bookPath, title)}
                             >
                                 <div className="flex items-center gap-3">
                                    <Book className="text-primary" />
