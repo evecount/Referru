@@ -22,13 +22,15 @@ const imageInputSchema = z.object({
 const imageToTextPrompt = ai.definePrompt({
     name: 'imageToTextPrompt',
     input: { schema: imageInputSchema },
-    output: { schema: z.string() },
+    // IMPORTANT: Allow the model to return null if no text is found.
+    output: { schema: z.string().nullable() },
     prompt: `
         You are an expert at Optical Character Recognition (OCR).
         The following are images from the first few pages of a textbook.
         Extract all the text from these pages in the order they are provided.
         Preserve the general layout and structure of the text as best you can.
         Combine the text from all pages into a single block.
+        If you cannot find any text, return null.
 
         Images:
         {{#each pages}}
@@ -52,7 +54,7 @@ const extractTocFromImagesFlow = ai.defineFlow(
     const text = llmResponse.output;
 
     // IMPORTANT: If the model returns no text, we can't proceed.
-    // This was the source of the "must be string, received null" error.
+    // This check handles the `null` case gracefully, preventing the crash.
     if (!text) {
         return { entries: [] };
     }
