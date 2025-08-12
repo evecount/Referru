@@ -1,7 +1,7 @@
 
 'use client';
 import * as pdfjs from 'pdfjs-dist';
-import type { PDFDocumentProxy, PDFPageProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
+import type { PDFDocumentProxy, PDFPageProxy, TextItem, RenderTask } from 'pdfjs-dist/types/src/display/api';
 
 // The worker is sourced from a CDN to avoid build configuration issues.
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
@@ -76,47 +76,30 @@ export async function extractTextFromPages(pdf: PDFDocumentProxy, startPage: num
 
 /**
  * Renders a single page of a PDF to a given canvas context.
- * @param pdf A PDFDocumentProxy object.
- * @param pageNumber The 1-based page number to render.
+ * This function is now synchronous and returns a RenderTask.
+ * @param page A PDFPageProxy object.
  * @param canvas The canvas element to render into.
+ * @returns A RenderTask that can be awaited or cancelled.
  */
-export async function renderPage(pdf: PDFDocumentProxy, pageNumber: number, canvas: HTMLCanvasElement): Promise<void> {
-    try {
-        const page: PDFPageProxy = await pdf.getPage(pageNumber);
-        
-        // Use a scale that aims for a good resolution without being excessively large.
-        const desiredWidth = 1000;
-        const viewport = page.getViewport({ scale: 1 });
-        const scale = desiredWidth / viewport.width;
-        const scaledViewport = page.getViewport({ scale });
+export function renderPage(page: PDFPageProxy, canvas: HTMLCanvasElement): RenderTask {
+    const desiredWidth = 1000;
+    const viewport = page.getViewport({ scale: 1 });
+    const scale = desiredWidth / viewport.width;
+    const scaledViewport = page.getViewport({ scale });
 
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('Could not get canvas context');
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not get canvas context');
 
-        canvas.height = scaledViewport.height;
-        canvas.width = scaledViewport.width;
-        
-        const renderContext = {
-            canvasContext: context,
-            viewport: scaledViewport
-        };
-        
-        await page.render(renderContext).promise;
-
-    } catch (error) {
-        console.error(`Failed to render page ${pageNumber}:`, error);
-        // Optional: Draw an error message on the canvas
-        const context = canvas.getContext('2d');
-        if(context) {
-            context.clearRect(0, 0, canvas.width, canvas.height);
-            context.fillStyle = 'red';
-            context.font = '16px sans-serif';
-            context.fillText(`Error loading page ${pageNumber}.`, 10, 50);
-        }
-    }
+    canvas.height = scaledViewport.height;
+    canvas.width = scaledViewport.width;
+    
+    const renderContext = {
+        canvasContext: context,
+        viewport: scaledViewport
+    };
+    
+    return page.render(renderContext);
 }
 
 // We expose the getPdfDocument function so components can manage the PDF proxy lifecycle.
 export { getPdfDocument };
-
-    
