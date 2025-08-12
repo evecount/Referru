@@ -7,10 +7,11 @@ import { getStorage } from "firebase/storage";
 const firebaseConfig = {
   projectId: "textbook-ace",
   appId: "1:965724232569:web:6e0b5c678704c0c2d6eda8",
-  storageBucket: "textbook-ace.appspot.com",
+  storageBucket: "textbook-ace.firebasestorage.app",
   apiKey: "AIzaSyDqQCMlP9xPUsc_s4bf7OJ1N5smW4tlfNk",
   authDomain: "textbook-ace.firebaseapp.com",
-  messagingSenderId: "965724232569"
+  messagingSenderId: "965724232569",
+  measurementId: "G-XXXXXXXXXX"
 };
 
 
