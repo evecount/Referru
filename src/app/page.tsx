@@ -1,17 +1,16 @@
+
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, BookUp } from 'lucide-react';
-import { useAuthState } from 'react-firebase-hooks/auth';
-import { auth } from '@/lib/firebase';
-import { uploadFile } from '@/lib/storage';
-import { addTextbook, getTextbooks } from '@/lib/firestore';
-import type { Textbook } from '@/types';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useToast } from '@/hooks/use-toast';
-import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
+import { Loader2, ArrowLeft, ArrowRight, UploadCloud } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
+
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+
+import { getPageCount, getPdfDocument, extractTextFromPages } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
 import type { FlashcardType, QuizType } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
@@ -19,24 +18,87 @@ import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateFlashcards } from '@/ai/flows/flashcard-flow';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
-import { AuthForm } from '@/components/app/auth-form';
-import { BookBag } from '@/components/app/book-bag';
-import { AuthButton } from '@/components/app/auth-button';
 
 type StudySession = {
-  pdfSource: string;
+  pdfSource: string; // This will be a local blob URL
   pageCount: number;
 };
 
 type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
 
-function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onBackToBookBag: () => void }) {
-    const [user] = useAuthState(auth);
+function PdfLoader({ onPdfLoad, isLoading }: { onPdfLoad: (file: File) => void, isLoading: boolean }) {
+  const [dragActive, setDragActive] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    if (e.target.files && e.target.files[0]) {
+      onPdfLoad(e.target.files[0]);
+    }
+  };
+
+  const handleDrag = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      onPdfLoad(e.dataTransfer.files[0]);
+    }
+  };
+  
+  return (
+     <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background" onDragEnter={handleDrag}>
+        <div className="text-center mb-8">
+            <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
+            <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
+        </div>
+        <Card className="w-full max-w-lg">
+            <CardHeader>
+                <CardTitle>Upload Textbook</CardTitle>
+                <CardDescription>Select a PDF file from your computer to begin.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <label 
+                    htmlFor="dropzone-file"
+                    className={`relative flex flex-col items-center justify-center w-full h-48 border-2 border-dashed rounded-lg cursor-pointer bg-card hover:bg-secondary transition-colors ${dragActive ? "border-primary bg-secondary" : ""}`}
+                >
+                     {isLoading ? (
+                         <div className="flex flex-col items-center justify-center">
+                            <Loader2 className="w-10 h-10 mb-3 text-primary animate-spin" />
+                            <p className="text-sm text-muted-foreground">Analyzing your textbook...</p>
+                         </div>
+                      ) : (
+                         <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                            <UploadCloud className="w-10 h-10 mb-3 text-muted-foreground" />
+                            <p className="mb-2 text-sm text-muted-foreground">
+                                <span className="font-semibold text-primary">Click to upload</span> or drag and drop
+                            </p>
+                            <p className="text-xs text-muted-foreground">PDF file (max 50MB)</p>
+                        </div>
+                      )}
+                    <Input ref={inputRef} id="dropzone-file" type="file" className="hidden" onChange={handleFileChange} accept=".pdf" disabled={isLoading} />
+                </label>
+            </CardContent>
+        </Card>
+        { dragActive && <div className="absolute w-full h-full top-0 left-0" onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}></div> }
+    </main>
+  );
+}
+
+function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () => void }) {
     const [currentPage, setCurrentPage] = useState(1);
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
 
-    // Study Tools State
     const [loadingState, setLoadingState] = useState<LoadingState>('idle');
     const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -50,11 +112,7 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
         let pdfDoc: PDFDocumentProxy | null = null;
         const loadPdf = async () => {
             try {
-                // IMPORTANT: Use a CORS proxy for non-localhost URLs
-                const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
-                const urlToLoad = session.pdfSource.startsWith('http') ? `${proxyUrl}${session.pdfSource}` : session.pdfSource;
-
-                pdfDoc = await getPdfDocument(urlToLoad);
+                pdfDoc = await getPdfDocument(session.pdfSource);
                 setPdf(pdfDoc);
             } catch (error: any) {
                 console.error("Failed to load PDF:", error);
@@ -63,16 +121,15 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
                     title: 'Failed to load PDF',
                     description: error.message || 'The file may be corrupted or inaccessible.'
                 });
+                onExit();
             }
         };
         loadPdf();
 
         return () => {
-            if (pdfDoc) {
-                pdfDoc.destroy();
-            }
+            pdfDoc?.destroy();
         }
-    }, [session.pdfSource, toast]);
+    }, [session.pdfSource, onExit, toast]);
 
     const handleExtractText = async (): Promise<string | null> => {
         if (!pdf) return null;
@@ -131,21 +188,18 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
     }
     
     const handleSpeak = async () => {
-        // If we are currently speaking, pause.
         if (loadingState === 'speaking' && audioRef.current) {
             audioRef.current.pause();
             setLoadingState('idle');
             return;
         }
 
-        // If we have audio data and are paused, resume.
         if (audioData && audioRef.current) {
             audioRef.current.play();
             setLoadingState('speaking');
             return;
         }
 
-        // Otherwise, generate new audio.
         const text = extractedText || await handleExtractText();
         if(!text) return;
 
@@ -159,7 +213,6 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
         }
     };
 
-    // Effect to play audio when it's generated
     useEffect(() => {
         if(audioData && audioRef.current) {
             audioRef.current.src = audioData;
@@ -168,7 +221,6 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
         }
     }, [audioData]);
 
-    // Effect to reset speaking state when audio ends
     useEffect(() => {
         const audio = audioRef.current;
         const onEnded = () => setLoadingState('idle');
@@ -178,7 +230,6 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
         }
     }, []);
 
-    // Effect to clear extracted text when page changes
     useEffect(() => {
         setExtractedText('');
         setAudioData(null);
@@ -193,8 +244,8 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
         <div className="flex h-screen bg-secondary/20">
             <main className="flex-1 overflow-auto p-4 flex flex-col items-center">
                  <header className="w-full flex items-center justify-between p-2 border-b border-border bg-background shadow-sm sticky top-0 z-20">
-                    <Button onClick={onBackToBookBag} variant="outline" size="sm">
-                        <BookUp className="mr-2 h-4 w-4" /> My Book Bag
+                    <Button onClick={onExit} variant="outline" size="sm">
+                       Exit Viewer
                     </Button>
                     <div className="flex items-center gap-2">
                         <Button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} variant="outline" size="icon" disabled={currentPage <= 1}>
@@ -207,7 +258,7 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
                             <ArrowRight className="h-4 w-4" />
                         </Button>
                     </div>
-                     <AuthButton user={user} />
+                     <div className="w-24" />
                 </header>
                 <div className="flex-1 w-full flex justify-center items-start pt-4 pb-24">
                      <PdfViewer pdf={pdf} pageNumber={currentPage} />
@@ -234,123 +285,53 @@ function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onB
     );
 }
 
-export default function StudyPage() {
-    const { toast } = useToast();
-    const [user, authLoading, authError] = useAuthState(auth);
-    const [textbooks, setTextbooks] = useState<Textbook[]>([]);
-    const [session, setSession] = useState<StudySession | null>(null);
-    const [isUploading, setIsUploading] = useState<boolean>(false);
-    const [error, setError] = useState<string | null>(null);
-    const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Fetch textbooks when user is logged in
-    useEffect(() => {
-        if (user) {
-            const unsubscribe = getTextbooks(user.uid, setTextbooks);
-            return () => unsubscribe();
-        } else {
-            setTextbooks([]);
-        }
-    }, [user]);
+export default function HomePage() {
+  const { toast } = useToast();
+  const [session, setSession] = useState<StudySession | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  
+  // This effect will run when a new PDF file is selected.
+  useEffect(() => {
+    if (!pdfFile) return;
 
-    const handleUploadClick = () => {
-        fileInputRef.current?.click();
-    };
+    let objectUrl: string | null = null;
 
-    const handleFileSelected = async (file: File | null) => {
-        if (!file || !user) return;
-        setIsUploading(true);
-        setError(null);
+    const processPdf = async () => {
+        setIsLoading(true);
         try {
-            // 1. Upload to Cloud Storage
-            const downloadUrl = await uploadFile(file, `textbooks/${user.uid}`);
-            
-            // 2. Add entry to Firestore
-            const newTextbook: Omit<Textbook, 'id'> = {
-                userId: user.uid,
-                title: file.name.replace('.pdf', ''),
-                storagePath: `textbooks/${user.uid}/${file.name}`,
-                downloadUrl,
-                createdAt: Date.now(),
-            };
-            await addTextbook(newTextbook);
-
-            toast({ title: "Upload Successful", description: `${file.name} has been added to your book bag.`});
-
+            // Create a blob URL to avoid dealing with file paths
+            objectUrl = URL.createObjectURL(pdfFile);
+            const pageCount = await getPageCount(objectUrl);
+            setSession({ pdfSource: objectUrl, pageCount });
         } catch (e: any) {
             console.error(e);
-            setError(e.message);
-            toast({ variant: 'destructive', title: 'Upload Failed', description: e.message });
+            toast({ variant: 'destructive', title: 'Failed to process PDF', description: e.message });
+            setSession(null); // Clear session on error
         } finally {
-            setIsUploading(false);
+            setIsLoading(false);
+        }
+    }
+    processPdf();
+
+    // Cleanup function to revoke the object URL when the component unmounts
+    // or when the pdfFile changes.
+    return () => {
+        if (objectUrl) {
+            URL.revokeObjectURL(objectUrl);
         }
     };
-    
-    const startNewSession = async (textbook: Textbook) => {
-        try {
-            // Temporarily use a CORS proxy for development
-             const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
-             const urlToUse = `${proxyUrl}${textbook.downloadUrl}`;
-            const pageCount = await getPageCount(urlToUse);
-            setSession({ pdfSource: urlToUse, pageCount });
-        } catch (e: any) {
-            setError(e.message);
-            toast({ variant: "destructive", title: "Error opening textbook", description: e.message });
-        }
-    }
+  }, [pdfFile, toast]);
 
+  const handleExit = () => {
+    setSession(null);
+    setPdfFile(null);
+  }
 
-    if (authLoading) {
-        return (
-            <div className="flex min-h-screen items-center justify-center">
-                <Loader2 className="h-12 w-12 animate-spin text-primary" />
-            </div>
-        );
-    }
-    
-    if (!user) {
-        return (
-            <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
-                <div className="text-center mb-8">
-                    <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
-                    <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
-                </div>
-                <AuthForm />
-                 {authError && <p className="mt-4 text-destructive">{authError.message}</p>}
-            </main>
-        );
-    }
+  if (session) {
+    return <ViewerScreen session={session} onExit={handleExit} />;
+  }
 
-    if (session) {
-        return <ViewerScreen session={session} onBackToBookBag={() => setSession(null)} />;
-    }
-
-    return (
-        <>
-            <BookBag 
-                user={user}
-                textbooks={textbooks}
-                onSelectTextbook={startNewSession}
-                onUploadClick={handleUploadClick}
-                isLoading={isUploading}
-            />
-            <input 
-                type="file" 
-                ref={fileInputRef} 
-                onChange={(e) => handleFileSelected(e.target.files ? e.target.files[0] : null)}
-                className="hidden"
-                accept=".pdf"
-            />
-             {error && (
-                <Card className="fixed bottom-4 right-4 w-full max-w-sm bg-destructive/10 border-destructive/50">
-                    <CardHeader>
-                        <CardTitle className="text-destructive">Error</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-destructive/90">{error}</p>
-                    </CardContent>
-                </Card>
-            )}
-        </>
-    );
+  return <PdfLoader onPdfLoad={setPdfFile} isLoading={isLoading} />;
 }
