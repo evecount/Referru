@@ -10,9 +10,8 @@ import type { Textbook } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { getPageCount, extractTextFromPages, getPdfDocument } from '@/lib/pdf-parser';
+import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
-import { PdfLoader } from '@/components/app/pdf-loader';
 import { PdfViewer } from '@/components/app/pdf-viewer';
 import type { FlashcardType, QuizType } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
@@ -20,8 +19,9 @@ import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateFlashcards } from '@/ai/flows/flashcard-flow';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
-import { AuthButton } from '@/components/app/auth-button';
+import { AuthForm } from '@/components/app/auth-form';
 import { BookBag } from '@/components/app/book-bag';
+import { AuthButton } from '@/components/app/auth-button';
 
 type StudySession = {
   pdfSource: string;
@@ -30,7 +30,8 @@ type StudySession = {
 
 type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
 
-function ViewerScreen({ session, resetSession, onBackToBookBag }: { session: StudySession, resetSession: () => void, onBackToBookBag: () => void }) {
+function ViewerScreen({ session, onBackToBookBag }: { session: StudySession, onBackToBookBag: () => void }) {
+    const [user] = useAuthState(auth);
     const [currentPage, setCurrentPage] = useState(1);
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
@@ -192,7 +193,7 @@ function ViewerScreen({ session, resetSession, onBackToBookBag }: { session: Stu
         <div className="flex h-screen bg-secondary/20">
             <main className="flex-1 overflow-auto p-4 flex flex-col items-center">
                  <header className="w-full flex items-center justify-between p-2 border-b border-border bg-background shadow-sm sticky top-0 z-20">
-                    <Button onClick={onBackToBookBag} variant="outline" size="sm" className="ml-4">
+                    <Button onClick={onBackToBookBag} variant="outline" size="sm">
                         <BookUp className="mr-2 h-4 w-4" /> My Book Bag
                     </Button>
                     <div className="flex items-center gap-2">
@@ -206,7 +207,7 @@ function ViewerScreen({ session, resetSession, onBackToBookBag }: { session: Stu
                             <ArrowRight className="h-4 w-4" />
                         </Button>
                     </div>
-                     <div className="w-40" />
+                     <AuthButton user={user} />
                 </header>
                 <div className="flex-1 w-full flex justify-center items-start pt-4 pb-24">
                      <PdfViewer pdf={pdf} pageNumber={currentPage} />
@@ -245,13 +246,12 @@ export default function StudyPage() {
     // Fetch textbooks when user is logged in
     useEffect(() => {
         if (user) {
-            getTextbooks(user.uid).then(setTextbooks).catch(err => {
-                toast({ variant: 'destructive', title: 'Error fetching books', description: err.message });
-            });
+            const unsubscribe = getTextbooks(user.uid, setTextbooks);
+            return () => unsubscribe();
         } else {
             setTextbooks([]);
         }
-    }, [user, toast]);
+    }, [user]);
 
     const handleUploadClick = () => {
         fileInputRef.current?.click();
@@ -275,9 +275,6 @@ export default function StudyPage() {
             };
             await addTextbook(newTextbook);
 
-            // 3. Refresh book list
-            const updatedTextbooks = await getTextbooks(user.uid);
-            setTextbooks(updatedTextbooks);
             toast({ title: "Upload Successful", description: `${file.name} has been added to your book bag.`});
 
         } catch (e: any) {
@@ -291,18 +288,17 @@ export default function StudyPage() {
     
     const startNewSession = async (textbook: Textbook) => {
         try {
-            const pageCount = await getPageCount(textbook.downloadUrl);
-            setSession({ pdfSource: textbook.downloadUrl, pageCount });
+            // Temporarily use a CORS proxy for development
+             const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
+             const urlToUse = `${proxyUrl}${textbook.downloadUrl}`;
+            const pageCount = await getPageCount(urlToUse);
+            setSession({ pdfSource: urlToUse, pageCount });
         } catch (e: any) {
             setError(e.message);
             toast({ variant: "destructive", title: "Error opening textbook", description: e.message });
         }
     }
 
-    const resetSession = useCallback(() => {
-        setSession(null);
-        setError(null);
-    }, []);
 
     if (authLoading) {
         return (
@@ -319,19 +315,20 @@ export default function StudyPage() {
                     <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
                     <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
                 </div>
-                <AuthButton user={null} />
+                <AuthForm />
                  {authError && <p className="mt-4 text-destructive">{authError.message}</p>}
             </main>
         );
     }
 
     if (session) {
-        return <ViewerScreen session={session} resetSession={resetSession} onBackToBookBag={() => setSession(null)} />;
+        return <ViewerScreen session={session} onBackToBookBag={() => setSession(null)} />;
     }
 
     return (
         <>
             <BookBag 
+                user={user}
                 textbooks={textbooks}
                 onSelectTextbook={startNewSession}
                 onUploadClick={handleUploadClick}
