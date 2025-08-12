@@ -2,15 +2,14 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, UploadCloud } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 
-import { getPageCount, getPdfDocument, extractTextFromPages } from '@/lib/pdf-parser';
+import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
 import type { FlashcardType, QuizType } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
@@ -18,13 +17,42 @@ import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateFlashcards } from '@/ai/flows/flashcard-flow';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
+import { extractTextFromPages } from '@/lib/pdf-parser';
+
 
 type StudySession = {
-  pdfSource: string; // This can be a local blob URL or a public URL
+  pdfSource: string;
   pageCount: number;
+  title: string;
 };
 
 type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
+
+// This is a list of all the PDFs found in the /public directory.
+// In a real-world scenario, this might come from a server API.
+const availableBooks = [
+    '(241214)-mad-grant-guidelines.pdf',
+    '1810.10436v1.pdf',
+    '2005_Schwalbe_Schneider_O3D2005Wi.pdf',
+    'Bernstein_MatrixComputations.pdf',
+    'Boson Systems.pdf',
+    'DensityMatrisEmulation.pdf',
+    'EMSOptincs.pdf',
+    'Entropy in Quantum Information.pdf',
+    'Entropy of the Quantum-Classical Interface A Potential Metric for Security.pdf',
+    'eServices.pdf',
+    'feynman-lectures.pdf',
+    'GPT Workspace_Beacon.pdf',
+    'Griffiths - Introduction to quantum me.pdf',
+    'Higgs Portal.pdf',
+    'Ion Conversion.pdf',
+    'Mathematics of Classical and Quantum.pdf',
+    'matrices_algebra.pdf',
+    'MATRICES-COMPLETE_LECTURE_NOTE.pdf',
+    'MultiDimensionalDistribution_DiracCo.pdf',
+    'NeuralMatrixLaws.pdf',
+    'sample.pdf'
+];
 
 function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () => void }) {
     const [currentPage, setCurrentPage] = useState(1);
@@ -181,20 +209,23 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
             <main className="flex-1 overflow-auto p-4 flex flex-col items-center">
                  <header className="w-full flex items-center justify-between p-2 border-b border-border bg-background shadow-sm sticky top-0 z-20">
                     <Button onClick={onExit} variant="outline" size="sm">
-                       Exit Viewer
+                       <ArrowLeft className="mr-2" />
+                       Back to Library
                     </Button>
+                     <div className="flex flex-col items-center">
+                        <h1 className="text-md font-bold truncate max-w-md">{session.title}</h1>
+                        <span className="text-sm font-medium w-28 text-center">
+                            Page {currentPage} / {session.pageCount}
+                        </span>
+                    </div>
                     <div className="flex items-center gap-2">
                         <Button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} variant="outline" size="icon" disabled={currentPage <= 1}>
                             <ArrowLeft className="h-4 w-4" />
                         </Button>
-                        <span className="text-sm font-medium w-24 text-center">
-                            Page {currentPage} / {session.pageCount}
-                        </span>
                         <Button onClick={() => setCurrentPage(p => Math.min(session.pageCount, p + 1))} variant="outline" size="icon" disabled={currentPage >= session.pageCount}>
                             <ArrowRight className="h-4 w-4" />
                         </Button>
                     </div>
-                     <div className="w-24" />
                 </header>
                 <div className="flex-1 w-full flex justify-center items-start pt-4 pb-24">
                      <PdfViewer pdf={pdf} pageNumber={currentPage} />
@@ -223,22 +254,36 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     );
 }
 
-const WelcomeScreen = ({ onStart }: { onStart: () => void }) => {
+const BookSelectionScreen = ({ onSelectBook }: { onSelectBook: (path: string, title: string) => void }) => {
      return (
-        <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
+        <main className="flex min-h-screen flex-col items-center p-8 bg-background">
             <div className="text-center mb-8">
                 <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
                 <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
             </div>
-            <Card className="w-full max-w-lg">
+            <Card className="w-full max-w-4xl">
                 <CardHeader>
-                    <CardTitle>Welcome!</CardTitle>
-                    <CardDescription>Ready to start studying your textbook?</CardDescription>
+                    <CardTitle className="flex items-center gap-2"><Library /> Your Library</CardTitle>
+                    <CardDescription>Select a textbook to begin studying.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                    <Button onClick={onStart} size="lg" className="w-full">
-                        Start Studying
-                    </Button>
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {availableBooks.map(bookPath => {
+                        // Clean up the file name to be more readable
+                        const title = bookPath.replace('.pdf', '').replace(/_/g, ' ');
+                        return (
+                            <Button 
+                                key={bookPath}
+                                variant="outline"
+                                className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
+                                onClick={() => onSelectBook(`/` + bookPath, title)}
+                            >
+                                <div className="flex items-center gap-3">
+                                   <Book className="text-primary" />
+                                   <span className="font-semibold">{title}</span>
+                                </div>
+                            </Button>
+                        )
+                    })}
                 </CardContent>
             </Card>
         </main>
@@ -251,19 +296,17 @@ export default function HomePage() {
   const [session, setSession] = useState<StudySession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   
-  // This function now loads the default PDF
-  const loadDefaultPdf = async () => {
+  const handleSelectBook = async (pdfSource: string, title: string) => {
     setIsLoading(true);
-    const pdfSource = '/sample.pdf';
     try {
         const pageCount = await getPageCount(pdfSource);
-        setSession({ pdfSource, pageCount });
+        setSession({ pdfSource, pageCount, title });
     } catch (e: any) {
         console.error(e);
         toast({ 
             variant: 'destructive', 
-            title: 'Failed to load sample PDF', 
-            description: "Please make sure 'public/sample.pdf' exists and is a valid PDF file." 
+            title: `Failed to load ${title}`, 
+            description: "Please make sure the file exists in the /public directory and is a valid PDF."
         });
         setSession(null);
     } finally {
@@ -290,6 +333,7 @@ export default function HomePage() {
     return <ViewerScreen session={session} onExit={handleExit} />;
   }
 
-  // Display a welcome screen instead of the uploader
-  return <WelcomeScreen onStart={loadDefaultPdf} />;
+  return <BookSelectionScreen onSelectBook={handleSelectBook} />;
 }
+
+    
