@@ -1,0 +1,84 @@
+
+'use client';
+
+import { BrainCircuit, Loader2, Mic, Pause } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+
+type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
+
+interface StudyToolbarProps {
+  onSpeak: () => void;
+  onFlashcards: () => void;
+  onQuiz: () => void;
+  loadingState: LoadingState;
+}
+
+export function StudyToolbar({ onSpeak, onFlashcards, onQuiz, loadingState }: StudyToolbarProps) {
+    const isLoading = loadingState !== 'idle' && loadingState !== 'speaking';
+  
+    return (
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30">
+        <div className="flex items-center gap-2 p-2 bg-background/80 backdrop-blur-sm border border-border rounded-full shadow-lg">
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                         <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={onSpeak}
+                            disabled={isLoading}
+                            className="rounded-full h-12 w-12"
+                        >
+                           {loadingState === 'speaking' ? <Pause className="text-primary" /> : <Mic />}
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>{loadingState === 'speaking' ? 'Pause' : 'Read Aloud'}</p>
+                    </TooltipContent>
+                </Tooltip>
+
+                 <Tooltip>
+                    <TooltipTrigger asChild>
+                         <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={onFlashcards}
+                            disabled={isLoading}
+                            className="rounded-full h-12 w-12"
+                        >
+                            <BrainCircuit />
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>Generate Flashcards</p>
+                    </TooltipContent>
+                </Tooltip>
+
+                 <Tooltip>
+                    <TooltipTrigger asChild>
+                         <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={onQuiz}
+                            disabled={isLoading}
+                            className="rounded-full h-12 w-12"
+                        >
+                            <BrainCircuit />
+                        </Button>
+                    </TooltipTrigger>
+                     <TooltipContent>
+                        <p>Generate Quiz</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+
+            {isLoading && (
+                 <div className="flex items-center justify-center h-12 w-12">
+                    <Loader2 className="animate-spin text-primary" />
+                 </div>
+            )}
+        </div>
+    </div>
+  );
+}

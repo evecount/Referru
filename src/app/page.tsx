@@ -2,35 +2,29 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, BookUp, PanelLeftClose, PanelLeftOpen, FileText, ChevronRight, BrainCircuit, Mic } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, BookUp } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { getPageCount, extractTextFromPages, getPdfDocument } from '@/lib/pdf-parser';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { PdfLoader } from '@/components/app/pdf-loader';
 import { PdfViewer } from '@/components/app/pdf-viewer';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ScrollArea } from '@/components/ui/scroll-area';
+import type { FlashcardType, QuizType } from '@/types';
+import { StudyToolbar } from '@/components/app/study-toolbar';
+import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateFlashcards } from '@/ai/flows/flashcard-flow';
-import type { FlashcardType } from '@/types';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
-import type { QuizType } from '@/types';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion"
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
-
 
 type StudySession = {
   pdfSource: string;
   pageCount: number;
 };
+
+type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
 
 function WelcomeScreen({ onPdfLoad, isLoading, loadingMessage, error }: { onPdfLoad: (file: File) => void, isLoading: boolean, loadingMessage: string, error: string | null }) {
     return (
@@ -55,213 +49,20 @@ function WelcomeScreen({ onPdfLoad, isLoading, loadingMessage, error }: { onPdfL
     );
 }
 
-function StudyToolsSidebar({ pdf, currentPage }: { pdf: PDFDocumentProxy | null, currentPage: number }) {
-    const [isPanelOpen, setIsPanelOpen] = useState(true);
-    const [isLoading, setIsLoading] = useState(false);
-    const [extractedText, setExtractedText] = useState('');
-    const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
-    const [quiz, setQuiz] = useState<QuizType | null>(null);
-    const [isSpeaking, setIsSpeaking] = useState(false);
-    const [audioData, setAudioData] = useState<string | null>(null);
-    const audioRef = useRef<HTMLAudioElement>(null);
-    const { toast } = useToast();
-
-    const handleExtractText = async () => {
-        if (!pdf) return;
-        setIsLoading(true);
-        setExtractedText('');
-        setFlashcards([]);
-        setQuiz(null);
-        setAudioData(null);
-
-        try {
-            const text = await extractTextFromPages(pdf, currentPage, currentPage);
-            setExtractedText(text);
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: "Text Extraction Failed", description: e.message });
-        } finally {
-            setIsLoading(false);
-        }
-    };
-    
-    const handleGenerateFlashcards = async () => {
-        if (!extractedText) return;
-        setIsLoading(true);
-        try {
-            const result = await generateFlashcards(extractedText);
-            setFlashcards(result);
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
-        } finally {
-            setIsLoading(false);
-        }
-    }
-
-    const handleGenerateQuiz = async () => {
-        if (!extractedText) return;
-        setIsLoading(true);
-        try {
-            const result = await generateQuiz(extractedText);
-            setQuiz(result);
-        } catch (e: any) {
-             toast({ variant: 'destructive', title: "Quiz Generation Failed", description: e.message });
-        } finally {
-            setIsLoading(false);
-        }
-    }
-
-    const handleSpeak = async () => {
-        if (isSpeaking) {
-            audioRef.current?.pause();
-            setIsSpeaking(false);
-            return;
-        }
-
-        if (audioData) {
-            audioRef.current?.play();
-            setIsSpeaking(true);
-            return;
-        }
-
-        if (!extractedText) return;
-        setIsLoading(true);
-        try {
-            const audioB64 = await textToSpeech(extractedText);
-            setAudioData(audioB64);
-            setIsSpeaking(true);
-        } catch(e: any) {
-            toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
-            setIsSpeaking(false);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        if(audioData && audioRef.current) {
-            audioRef.current.src = audioData;
-            audioRef.current.play().catch(e => console.error("Audio play failed", e));
-        }
-    }, [audioData]);
-
-    useEffect(() => {
-        const audio = audioRef.current;
-        const onEnded = () => setIsSpeaking(false);
-        audio?.addEventListener('ended', onEnded);
-        return () => {
-            audio?.removeEventListener('ended', onEnded);
-        }
-    }, []);
-
-
-    if (!isPanelOpen) {
-        return (
-            <div className="fixed top-1/2 right-0 -translate-y-1/2 z-20">
-                <Button onClick={() => setIsPanelOpen(true)} size="icon" variant="outline" className="rounded-r-none rounded-l-lg border-r-0">
-                    <PanelLeftOpen />
-                </Button>
-            </div>
-        )
-    }
-
-    return (
-        <aside className="w-full md:w-[400px] lg:w-[500px] bg-background border-l border-border flex flex-col h-full z-10 shadow-lg">
-            <div className="p-4 border-b border-border flex items-center justify-between">
-                <h2 className="text-lg font-headline text-primary">Study Tools</h2>
-                <Button onClick={() => setIsPanelOpen(false)} variant="ghost" size="icon">
-                    <PanelLeftClose />
-                </Button>
-            </div>
-            <div className='p-4'>
-                <Button onClick={handleExtractText} disabled={isLoading || !pdf} className="w-full">
-                    {isLoading && !extractedText ? <Loader2 className="animate-spin" /> : <FileText />}
-                    Analyze Page {currentPage}
-                </Button>
-            </div>
-            
-            <ScrollArea className="flex-1">
-                <div className="p-4">
-                    {isLoading && <div className="flex justify-center items-center p-8"><Loader2 className="animate-spin" /></div>}
-                    
-                    {extractedText && !isLoading && (
-                        <Tabs defaultValue="text">
-                            <TabsList className="grid w-full grid-cols-3">
-                                <TabsTrigger value="text">Text</TabsTrigger>
-                                <TabsTrigger value="flashcards">Flashcards</TabsTrigger>
-                                <TabsTrigger value="quiz">Quiz</TabsTrigger>
-                            </TabsList>
-                            <TabsContent value="text" className="mt-4">
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle>Extracted Text</CardTitle>
-                                        <CardDescription>Text from page {currentPage}. Use this to generate study aids.</CardDescription>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="flex gap-2 mb-4">
-                                            <Button onClick={handleSpeak} variant="outline" size="sm" disabled={isLoading}>
-                                                <Mic /> {isSpeaking ? 'Pause' : 'Read Aloud'}
-                                            </Button>
-                                            <Button onClick={handleGenerateFlashcards} variant="outline" size="sm" disabled={isLoading}>
-                                                <BrainCircuit /> Make Flashcards
-                                            </Button>
-                                             <Button onClick={handleGenerateQuiz} variant="outline" size="sm" disabled={isLoading}>
-                                                <BrainCircuit /> Quiz Me
-                                            </Button>
-                                        </div>
-                                        {audioData && <audio ref={audioRef} />}
-                                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{extractedText}</p>
-                                    </CardContent>
-                                </Card>
-                            </TabsContent>
-                            <TabsContent value="flashcards" className="mt-4">
-                                {flashcards.length > 0 ? (
-                                    <Accordion type="single" collapsible className="w-full">
-                                        {flashcards.map((card, index) => (
-                                            <AccordionItem value={`item-${index}`} key={index}>
-                                                <AccordionTrigger>{card.question}</AccordionTrigger>
-                                                <AccordionContent>{card.answer}</AccordionContent>
-                                            </AccordionItem>
-                                        ))}
-                                    </Accordion>
-                                ) : (
-                                    <p className="text-center text-muted-foreground p-8">No flashcards generated yet. Click "Make Flashcards" from the Text tab.</p>
-                                )}
-                            </TabsContent>
-                            <TabsContent value="quiz" className="mt-4">
-                                {quiz ? (
-                                    <Card>
-                                        <CardHeader>
-                                            <CardTitle>{quiz.title}</CardTitle>
-                                        </CardHeader>
-                                        <CardContent>
-                                        {quiz.questions.map((q, i) => (
-                                            <div key={i} className="mb-4">
-                                                <p className="font-semibold">{i+1}. {q.question}</p>
-                                                <ul className="list-disc pl-5 mt-2 text-muted-foreground">
-                                                    {q.options.map((opt, j) => <li key={j}>{opt}</li>)}
-                                                </ul>
-                                                <p className="text-sm text-primary mt-1">Answer: {q.answer}</p>
-                                            </div>
-                                        ))}
-                                        </CardContent>
-                                    </Card>
-                                ) : (
-                                     <p className="text-center text-muted-foreground p-8">No quiz generated yet. Click "Quiz Me" from the Text tab.</p>
-                                )}
-                            </TabsContent>
-                        </Tabs>
-                    )}
-                </div>
-            </ScrollArea>
-        </aside>
-    );
-}
-
-
 function ViewerScreen({ session, resetSession }: { session: StudySession, resetSession: () => void }) {
     const [currentPage, setCurrentPage] = useState(1);
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
+
+    // Study Tools State
+    const [loadingState, setLoadingState] = useState<LoadingState>('idle');
+    const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | null>(null);
+    const [isSheetOpen, setIsSheetOpen] = useState(false);
+    const [extractedText, setExtractedText] = useState('');
+    const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
+    const [quiz, setQuiz] = useState<QuizType | null>(null);
+    const [audioData, setAudioData] = useState<string | null>(null);
+    const audioRef = useRef<HTMLAudioElement>(null);
 
      useEffect(() => {
         let pdfDoc: PDFDocumentProxy | null = null;
@@ -287,6 +88,120 @@ function ViewerScreen({ session, resetSession }: { session: StudySession, resetS
         }
     }, [session.pdfSource, toast]);
 
+    const handleExtractText = async (): Promise<string | null> => {
+        if (!pdf) return null;
+        setLoadingState('extracting');
+        try {
+            const text = await extractTextFromPages(pdf, currentPage, currentPage);
+            setExtractedText(text);
+            return text;
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Text Extraction Failed", description: e.message });
+            setLoadingState('idle');
+            return null;
+        }
+    };
+
+    const handleGenerateFlashcards = async () => {
+        setFlashcards([]);
+        setActiveTool('flashcards');
+        setIsSheetOpen(true);
+        const text = extractedText || await handleExtractText();
+        if (!text) {
+             setIsSheetOpen(false);
+             return;
+        }
+        
+        setLoadingState('generating');
+        try {
+            const result = await generateFlashcards(text);
+            setFlashcards(result);
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
+        } finally {
+            setLoadingState('idle');
+        }
+    }
+
+    const handleGenerateQuiz = async () => {
+        setQuiz(null);
+        setActiveTool('quiz');
+        setIsSheetOpen(true);
+        const text = extractedText || await handleExtractText();
+         if (!text) {
+             setIsSheetOpen(false);
+             return;
+        }
+
+        setLoadingState('generating');
+        try {
+            const result = await generateQuiz(text);
+            setQuiz(result);
+        } catch (e: any) {
+             toast({ variant: 'destructive', title: "Quiz Generation Failed", description: e.message });
+        } finally {
+            setLoadingState('idle');
+        }
+    }
+    
+    const handleSpeak = async () => {
+        // If we are currently speaking, pause.
+        if (loadingState === 'speaking' && audioRef.current) {
+            audioRef.current.pause();
+            setLoadingState('idle');
+            return;
+        }
+
+        // If we have audio data and are paused, resume.
+        if (audioData && audioRef.current) {
+            audioRef.current.play();
+            setLoadingState('speaking');
+            return;
+        }
+
+        // Otherwise, generate new audio.
+        const text = extractedText || await handleExtractText();
+        if(!text) return;
+
+        setLoadingState('generating');
+        try {
+            const audioB64 = await textToSpeech(text);
+            setAudioData(audioB64);
+        } catch(e: any) {
+            toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
+            setLoadingState('idle');
+        }
+    };
+
+    // Effect to play audio when it's generated
+    useEffect(() => {
+        if(audioData && audioRef.current) {
+            audioRef.current.src = audioData;
+            audioRef.current.play().catch(e => console.error("Audio play failed", e));
+            setLoadingState('speaking');
+        }
+    }, [audioData]);
+
+    // Effect to reset speaking state when audio ends
+    useEffect(() => {
+        const audio = audioRef.current;
+        const onEnded = () => setLoadingState('idle');
+        audio?.addEventListener('ended', onEnded);
+        return () => {
+            audio?.removeEventListener('ended', onEnded);
+        }
+    }, []);
+
+    // Effect to clear extracted text when page changes
+    useEffect(() => {
+        setExtractedText('');
+        setAudioData(null);
+        if(loadingState === 'speaking' && audioRef.current) {
+            audioRef.current.pause();
+        }
+        setLoadingState('idle');
+    }, [currentPage]);
+
 
     return (
         <div className="flex h-screen bg-secondary/20">
@@ -308,11 +223,27 @@ function ViewerScreen({ session, resetSession }: { session: StudySession, resetS
                         <BookUp className="mr-2 h-4 w-4" /> New Textbook
                     </Button>
                 </header>
-                <div className="flex-1 w-full flex justify-center items-start pt-4">
+                <div className="flex-1 w-full flex justify-center items-start pt-4 pb-24">
                      <PdfViewer pdf={pdf} pageNumber={currentPage} />
                 </div>
+
+                <StudyToolbar 
+                    onSpeak={handleSpeak}
+                    onFlashcards={handleGenerateFlashcards}
+                    onQuiz={handleGenerateQuiz}
+                    loadingState={loadingState}
+                />
+                 {audioData && <audio ref={audioRef} />}
             </main>
-            <StudyToolsSidebar pdf={pdf} currentPage={currentPage}/>
+            
+            <StudyToolsSheet
+                isOpen={isSheetOpen}
+                setIsOpen={setIsSheetOpen}
+                activeTool={activeTool}
+                flashcards={flashcards}
+                quiz={quiz}
+                isLoading={loadingState === 'generating'}
+            />
         </div>
     );
 }
