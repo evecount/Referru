@@ -1,7 +1,7 @@
 
 'use client';
 import * as pdfjs from 'pdfjs-dist';
-import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
+import type { PDFDocumentProxy, PDFPageProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
 
 // The worker is sourced from a CDN to avoid build configuration issues.
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.mjs`;
@@ -34,7 +34,8 @@ export async function getPageCount(url: string): Promise<number> {
         return pdf.numPages;
     } finally {
         if (pdf) {
-            await pdf.destroy();
+            // Caching is handled by the component, so we destroy the proxy here.
+            // await pdf.destroy();
         }
     }
 }
@@ -42,10 +43,7 @@ export async function getPageCount(url: string): Promise<number> {
 
 /**
  * Extracts text content from a specified range of pages in a PDF file.
- * @param url - A blob URL string pointing to a PDF.
- * @param startPage - The page number to start extracting from (inclusive, 1-based).
- * @param endPage - The page number to stop extracting at (inclusive, 1-based).
- * @returns A promise that resolves to the text content of the specified pages.
+ * Kept for potential future use.
  */
 export async function extractTextFromPages(url: string, startPage: number, endPage: number): Promise<string> {
     
@@ -87,38 +85,48 @@ export async function extractTextFromPages(url: string, startPage: number, endPa
 }
 
 /**
- * Renders a single page of a PDF to a canvas and returns it as a Data URI.
+ * Renders a single page of a PDF to a given canvas context.
  * @param url A blob URL for the PDF.
  * @param pageNumber The 1-based page number to render.
- * @returns A promise that resolves to a data URI (e.g., 'data:image/png;base64,...').
+ * @param canvas The canvas element to render into.
  */
-export async function renderPageAsImage(url: string, pageNumber: number): Promise<string> {
-    let pdf: PDFDocumentProxy | null = null;
+export async function renderPage(pdf: PDFDocumentProxy, pageNumber: number, canvas: HTMLCanvasElement): Promise<void> {
     try {
-        pdf = await getPdfDocument(url);
-        const page = await pdf.getPage(pageNumber);
+        const page: PDFPageProxy = await pdf.getPage(pageNumber);
+        
+        // Use a scale that aims for a good resolution without being excessively large.
+        const desiredWidth = 1000;
+        const viewport = page.getViewport({ scale: 1 });
+        const scale = desiredWidth / viewport.width;
+        const scaledViewport = page.getViewport({ scale });
 
-        const viewport = page.getViewport({ scale: 1.5 });
-        const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Could not get canvas context');
 
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
-
+        canvas.height = scaledViewport.height;
+        canvas.width = scaledViewport.width;
+        
         const renderContext = {
             canvasContext: context,
-            viewport: viewport
+            viewport: scaledViewport
         };
         
         await page.render(renderContext).promise;
-        page.cleanup();
         
-        return canvas.toDataURL('image/jpeg');
+        // The page object is managed by the calling component, so we don't cleanup here.
 
-    } finally {
-        if (pdf) {
-            await pdf.destroy();
+    } catch (error) {
+        console.error(`Failed to render page ${pageNumber}:`, error);
+        // Optional: Draw an error message on the canvas
+        const context = canvas.getContext('2d');
+        if(context) {
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            context.fillStyle = 'red';
+            context.font = '16px sans-serif';
+            context.fillText(`Error loading page ${pageNumber}.`, 10, 50);
         }
     }
 }
+
+// We expose the getPdfDocument function so components can manage the PDF proxy lifecycle.
+export { getPdfDocument };

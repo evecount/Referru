@@ -9,6 +9,8 @@ interface TextViewerProps {
   title: string;
 }
 
+// This component is not used in the PDF viewer version,
+// but is kept for potential future use with text-based tools.
 export function TextViewer({ text, title }: TextViewerProps): ReactElement {
 
   const content = text;
