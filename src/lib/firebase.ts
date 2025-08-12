@@ -8,7 +8,7 @@ const firebaseConfig = {
   projectId: "textbook-ace",
   appId: "1:965724232569:web:6e0b5c678704c0c2d6eda8",
   storageBucket: "textbook-ace.appspot.com",
-  apiKey: "YOUR_API_KEY", // Replace with your actual API key if needed, though often configured elsewhere
+  apiKey: "AIzaSyDqQCMlP9xPUsc_s4bf7OJ1N5smW4tlfNk",
   authDomain: "textbook-ace.firebaseapp.com",
   messagingSenderId: "965724232569"
 };
