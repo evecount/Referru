@@ -14,10 +14,10 @@ import { PdfViewer } from '@/components/app/pdf-viewer';
 import type { FlashcardType, QuizType } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
 import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
-import { generateFlashcards } from '@/ai/flows/flashcard-flow';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { extractTextFromPages } from '@/lib/pdf-parser';
+import { generateFlashcardsFromPage } from '@/ai/flows/visual-flashcard-flow';
 
 
 type StudySession = {
@@ -62,6 +62,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     const [currentPage, setCurrentPage] = useState(1);
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
+    const canvasRef = useRef<HTMLCanvasElement>(null);
 
     const [loadingState, setLoadingState] = useState<LoadingState>('idle');
     const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | null>(null);
@@ -115,17 +116,23 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     };
 
     const handleGenerateFlashcards = async () => {
-        if (!extractedText) {
-            toast({ variant: 'destructive', title: "No text found", description: "Please analyze the page first." });
+        if (!extractedText || !canvasRef.current) {
+            toast({ variant: 'destructive', title: "No text or image found", description: "Please analyze the page first." });
             return;
         }
+        
+        // Get the image data from the canvas
+        const imageDataUri = canvasRef.current.toDataURL('image/png');
+
         setFlashcards([]);
         setActiveTool('flashcards');
         setIsSheetOpen(true);
         setLoadingState('generating');
         try {
-            const result = await generateFlashcards(extractedText);
-            setFlashcards(result);
+            const result = await generateFlashcardsFromPage({ text: extractedText, imageDataUri });
+            if (result.length > 0) {
+              setFlashcards(result);
+            }
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
         } finally {
@@ -232,7 +239,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
                     </div>
                 </header>
                 <div className="flex-1 w-full flex justify-center items-start pt-4 pb-24">
-                     <PdfViewer pdf={pdf} pageNumber={currentPage} />
+                     <PdfViewer ref={canvasRef} pdf={pdf} pageNumber={currentPage} />
                 </div>
 
                 <StudyToolbar 
@@ -284,7 +291,7 @@ const BookSelectionScreen = ({ onSelectBook }: { onSelectBook: (path: string, ti
                                 <div className="flex items-center gap-3">
                                    <Book className="text-primary" />
                                    <span className="font-semibold">{title}</span>
-                                </div>
+                                d_iv>
                             </Button>
                         )
                     })}
