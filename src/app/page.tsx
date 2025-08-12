@@ -297,8 +297,10 @@ export default function HomePage() {
   const [session, setSession] = useState<StudySession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   
-  const handleSelectBook = async (pdfSource: string, title: string) => {
+  const handleSelectBook = async (pdfPath: string, title: string) => {
     setIsLoading(true);
+    // Construct a safe URL path, ensuring special characters are encoded.
+    const pdfSource = `/${encodeURIComponent(pdfPath)}`;
     try {
         const pageCount = await getPageCount(pdfSource);
         setSession({ pdfSource, pageCount, title });
