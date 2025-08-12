@@ -10,8 +10,7 @@ const firebaseConfig = {
   storageBucket: "textbook-ace.firebasestorage.app",
   apiKey: "AIzaSyDqQCMlP9xPUsc_s4bf7OJ1N5smW4tlfNk",
   authDomain: "textbook-ace.firebaseapp.com",
-  messagingSenderId: "965724232569",
-  measurementId: "G-XXXXXXXXXX"
+  messagingSenderId: "965724232569"
 };
 
 
