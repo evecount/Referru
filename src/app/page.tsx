@@ -51,6 +51,7 @@ const availableBooks = [
     'MATRICES-COMPLETE_LECTURE_NOTE.pdf',
     'MultiDimensionalDistribution_DiracCo.pdf',
     'NeuralMatrixLaws.pdf',
+    'nielsen_chuang.pdf',
     'sample.pdf'
 ];
 
@@ -335,5 +336,3 @@ export default function HomePage() {
 
   return <BookSelectionScreen onSelectBook={handleSelectBook} />;
 }
-
-    
