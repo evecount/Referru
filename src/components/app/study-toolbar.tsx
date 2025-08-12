@@ -1,7 +1,7 @@
 
 'use client';
 
-import { BrainCircuit, Loader2, Mic, Pause, ScanLine } from 'lucide-react';
+import { BrainCircuit, FileQuestion, Layers, Loader2, Mic, Pause, ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -76,7 +76,7 @@ export function StudyToolbar({
                                     disabled={isLoading}
                                     className="rounded-full h-12 w-12"
                                 >
-                                    <BrainCircuit />
+                                    <Layers />
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent>
@@ -93,7 +93,7 @@ export function StudyToolbar({
                                     disabled={isLoading}
                                     className="rounded-full h-12 w-12"
                                 >
-                                    <BrainCircuit />
+                                    <FileQuestion />
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent>
