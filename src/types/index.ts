@@ -6,6 +6,5 @@ export interface FlashcardType {
 
 export interface TableOfContentsEntry {
     title: string;
-    level: number;
-    // We don't get page numbers, so we'll navigate by title
+    page: number;
 }

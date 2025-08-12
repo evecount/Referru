@@ -11,7 +11,7 @@ import { useToast } from '@/hooks/use-toast';
 import { getPageCount, extractTextFromPages } from '@/lib/pdf-parser';
 import { generateFlashcards } from '@/ai/flows/flashcard-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
-import { extractTableOfContents } from '@/ai/flows/extract-toc-flow';
+import { extractTableOfContents, type TableOfContents } from '@/ai/flows/extract-toc-flow';
 import type { FlashcardType } from '@/types';
 import { PdfLoader } from '@/components/app/pdf-loader';
 import { TextViewer } from '@/components/app/text-viewer';
@@ -23,11 +23,6 @@ import {
   CarouselPrevious,
 } from "@/components/ui/carousel";
 import { useLocalStorage } from '@/hooks/use-local-storage';
-
-type TableOfContentsEntry = {
-  title: string;
-  page: number;
-};
 
 type StudySession = {
   pdfSource: string;
@@ -52,7 +47,7 @@ function useStudySession() {
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const [tableOfContents, setTableOfContents] = useState<TableOfContentsEntry[] | null>(null);
+  const [tableOfContents, setTableOfContents] = useState<TableOfContents | null>(null);
 
   const startNewSession = async (pdfFile: File) => {
     setIsLoading(true);
@@ -82,7 +77,7 @@ function useStudySession() {
       if(tocText) {
         const tocResult = await extractTableOfContents(tocText);
         if (tocResult && tocResult.entries.length > 0) {
-            setTableOfContents(tocResult.entries);
+            setTableOfContents(tocResult);
         } else {
             toast({ title: "No ToC Found", description: "AI could not find a table of contents. You can still load pages manually." });
         }
@@ -130,8 +125,8 @@ function useStudySession() {
   const loadSectionFromToc = (entryIndex: number) => {
     if(!tableOfContents || !session) return;
     
-    const entry = tableOfContents[entryIndex];
-    const nextEntry = tableOfContents[entryIndex + 1];
+    const entry = tableOfContents.entries[entryIndex];
+    const nextEntry = tableOfContents.entries[entryIndex + 1];
 
     const startPage = entry.page;
     // If there's a next entry, end one page before it. Otherwise, load 10 pages or to the end of the book.
@@ -279,7 +274,7 @@ function WelcomeScreen({ onPdfLoad, isLoading, loadingMessage, error }: { onPdfL
     );
 }
 
-function TableOfContents({ toc, onSelect, isLoading }: { toc: TableOfContentsEntry[], onSelect: (index: number) => void, isLoading: boolean }) {
+function TableOfContentsView({ toc, onSelect, isLoading }: { toc: TableOfContents, onSelect: (index: number) => void, isLoading: boolean }) {
     return (
         <Card>
             <CardHeader>
@@ -291,7 +286,7 @@ function TableOfContents({ toc, onSelect, isLoading }: { toc: TableOfContentsEnt
             <CardContent>
                 <ScrollArea className="h-96 pr-4">
                     <div className="space-y-2">
-                        {toc.map((entry, index) => (
+                        {toc.entries.map((entry, index) => (
                             <Button 
                                 key={index} 
                                 variant="ghost" 
@@ -332,7 +327,7 @@ function StudyView({
     loadingMessage: string;
     error: string | null;
     resetSession: () => void;
-    tableOfContents: TableOfContentsEntry[] | null;
+    tableOfContents: TableOfContents | null;
     loadSectionFromToc: (index: number) => void;
     currentText: string;
     currentSection: { start: number; end: number } | null;
@@ -353,7 +348,7 @@ function StudyView({
                     </Button>
                 </header>
                 {tableOfContents ? (
-                    <TableOfContents toc={tableOfContents} onSelect={loadSectionFromToc} isLoading={isLoading} />
+                    <TableOfContentsView toc={tableOfContents} onSelect={loadSectionFromToc} isLoading={isLoading} />
                 ) : isLoading ? (
                     <div className="flex flex-col items-center justify-center h-full">
                         <Loader2 className="w-8 h-8 text-primary animate-spin" />
