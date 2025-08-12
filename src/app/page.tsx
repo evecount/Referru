@@ -31,28 +31,31 @@ type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
 // This is a list of all the PDFs found in the /public directory.
 // In a real-world scenario, this might come from a server API.
 const availableBooks = [
-    '(241214)-mad-grant-guidelines.pdf',
     '1810.10436v1.pdf',
-    '2005_Schwalbe_Schneider_O3D2005Wi.pdf',
+    '2005_Schwalbe_Schneider_O3D2005Wien.pdf',
     'Bernstein_MatrixComputations.pdf',
     'Boson Systems.pdf',
     'DensityMatrisEmulation.pdf',
     'EMSOptincs.pdf',
     'Entropy in Quantum Information.pdf',
     'Entropy of the Quantum-Classical Interface A Potential Metric for Security.pdf',
-    'eServices.pdf',
     'feynman-lectures.pdf',
     'GPT Workspace_Beacon.pdf',
-    'Griffiths - Introduction to quantum me.pdf',
+    'Griffiths - Introduction to quantum mechanics.pdf',
     'Higgs Portal.pdf',
     'Ion Conversion.pdf',
-    'Mathematics of Classical and Quantum.pdf',
+    'Mathematics of Classical and Quantum Physics.pdf',
     'matrices_algebra.pdf',
     'MATRICES-COMPLETE_LECTURE_NOTE.pdf',
-    'MultiDimensionalDistribution_DiracCo.pdf',
+    'MultiDimensionalDistribution_DiracComb.pdf',
     'NeuralMatrixLaws.pdf',
-    'nielsen_chuang.pdf',
-    'sample.pdf'
+    'Nielsen Chuang.pdf',
+    'Quantum Mechanics A Paradigms Approach.pdf',
+    'Quantum-Computation-and-Quantum-Information-MICHAEL-NIELSEN-ISAAC-CHUANG.pdf',
+    'Quantum-Entropy Physics.pdf',
+    'Tiny Pointers.pdf',
+    'Update Notice Preferences Business.pdf',
+    'worsecase_hermitian.pdf',
 ];
 
 function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () => void }) {
