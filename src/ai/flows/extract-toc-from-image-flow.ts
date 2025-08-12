@@ -51,6 +51,8 @@ const extractTocFromImagesFlow = ai.defineFlow(
     const llmResponse = await imageToTextPrompt(input);
     const text = llmResponse.output;
 
+    // IMPORTANT: If the model returns no text, we can't proceed.
+    // This was the source of the "must be string, received null" error.
     if (!text) {
         return { entries: [] };
     }
@@ -66,5 +68,5 @@ export async function extractTableOfContentsFromImages(input: z.infer<typeof ima
      if (result && result.entries) {
         result.entries.sort((a, b) => a.page - b.page);
     }
-    return result;
+    return result || { entries: [] };
 }
