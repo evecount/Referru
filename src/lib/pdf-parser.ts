@@ -33,8 +33,6 @@ export async function getPageCount(url: string): Promise<number> {
         pdf = await getPdfDocument(url);
         return pdf.numPages;
     } finally {
-        // Immediately destroy the document after getting the page count
-        // to free up memory. A new one will be created for text extraction.
         if (pdf) {
             await pdf.destroy();
         }
@@ -80,6 +78,43 @@ export async function extractTextFromPages(url: string, startPage: number, endPa
     
         const pageTexts = await Promise.all(pagePromises);
         return pageTexts.join('\n\n');
+
+    } finally {
+        if (pdf) {
+            await pdf.destroy();
+        }
+    }
+}
+
+/**
+ * Renders a single page of a PDF to a canvas and returns it as a Data URI.
+ * @param url A blob URL for the PDF.
+ * @param pageNumber The 1-based page number to render.
+ * @returns A promise that resolves to a data URI (e.g., 'data:image/png;base64,...').
+ */
+export async function renderPageAsImage(url: string, pageNumber: number): Promise<string> {
+    let pdf: PDFDocumentProxy | null = null;
+    try {
+        pdf = await getPdfDocument(url);
+        const page = await pdf.getPage(pageNumber);
+
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not get canvas context');
+
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+
+        const renderContext = {
+            canvasContext: context,
+            viewport: viewport
+        };
+        
+        await page.render(renderContext).promise;
+        page.cleanup();
+        
+        return canvas.toDataURL('image/jpeg');
 
     } finally {
         if (pdf) {

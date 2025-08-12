@@ -8,10 +8,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
-import { getPageCount, extractTextFromPages } from '@/lib/pdf-parser';
+import { getPageCount, extractTextFromPages, renderPageAsImage } from '@/lib/pdf-parser';
 import { generateFlashcards } from '@/ai/flows/flashcard-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
-import { extractTableOfContents, type TableOfContents } from '@/ai/flows/extract-toc-flow';
+import { extractTableOfContentsFromImages } from '@/ai/flows/extract-toc-from-image-flow';
+import type { TableOfContents, TableOfContentsEntry } from '@/ai/flows/extract-toc-flow';
 import type { FlashcardType } from '@/types';
 import { PdfLoader } from '@/components/app/pdf-loader';
 import { TextViewer } from '@/components/app/text-viewer';
@@ -70,17 +71,19 @@ function useStudySession() {
       const initialSession: StudySession = { pdfSource: sourceUrl, pageCount };
       setSession(initialSession);
 
-      setLoadingMessage('Extracting Table of Contents with AI...');
+      setLoadingMessage('Reading pages with AI Vision...');
       const tocPagesToScan = Math.min(15, pageCount);
-      const tocText = await extractTextFromPages(sourceUrl, 1, tocPagesToScan);
+      const pageImages = [];
+      for (let i = 1; i <= tocPagesToScan; i++) {
+        const dataUri = await renderPageAsImage(sourceUrl, i);
+        pageImages.push({ pageNumber: i, dataUri });
+      }
       
-      if(tocText) {
-        const tocResult = await extractTableOfContents(tocText);
-        if (tocResult && tocResult.entries.length > 0) {
-            setTableOfContents(tocResult);
-        } else {
-            toast({ title: "No ToC Found", description: "AI could not find a table of contents. You can still load pages manually." });
-        }
+      const tocResult = await extractTableOfContentsFromImages({ pages: pageImages });
+      if (tocResult && tocResult.entries.length > 0) {
+          setTableOfContents(tocResult);
+      } else {
+          toast({ title: "No ToC Found", description: "AI could not find a table of contents using vision. You can still load pages manually." });
       }
 
     } catch (e: any) {
@@ -286,7 +289,7 @@ function TableOfContentsView({ toc, onSelect, isLoading }: { toc: TableOfContent
             <CardContent>
                 <ScrollArea className="h-96 pr-4">
                     <div className="space-y-2">
-                        {toc.entries.map((entry, index) => (
+                        {toc.entries.map((entry: TableOfContentsEntry, index) => (
                             <Button 
                                 key={index} 
                                 variant="ghost" 
@@ -352,7 +355,7 @@ function StudyView({
                 ) : isLoading ? (
                     <div className="flex flex-col items-center justify-center h-full">
                         <Loader2 className="w-8 h-8 text-primary animate-spin" />
-                        <p className="mt-2 text-sm text-muted-foreground">Analyzing ToC...</p>
+                        <p className="mt-2 text-sm text-muted-foreground">{loadingMessage || 'Analyzing ToC...'}</p>
                     </div>
                 ) : (
                     <Card className="flex-1">
