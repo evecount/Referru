@@ -54,7 +54,7 @@ function useStudySession() {
 
   const [tableOfContents, setTableOfContents] = useState<TableOfContentsEntry[] | null>(null);
 
-  const startNewSession = async (pdfSource: File | string) => {
+  const startNewSession = async (pdfFile: File) => {
     setIsLoading(true);
     setError(null);
     setTableOfContents(null);
@@ -67,12 +67,7 @@ function useStudySession() {
     try {
       setLoadingMessage('Analyzing your textbook...');
       
-      let sourceUrl: string;
-      if (pdfSource instanceof File) {
-        sourceUrl = URL.createObjectURL(pdfSource);
-      } else {
-        sourceUrl = pdfSource;
-      }
+      const sourceUrl = URL.createObjectURL(pdfFile);
       
       const pageCount = await getPageCount(sourceUrl);
       if (pageCount === 0) throw new Error("Could not read the PDF.");
@@ -261,7 +256,7 @@ function useStudySession() {
 }
 
 
-function WelcomeScreen({ onPdfLoad, isLoading, loadingMessage, error }: { onPdfLoad: (source: File | string) => void, isLoading: boolean, loadingMessage: string, error: string | null }) {
+function WelcomeScreen({ onPdfLoad, isLoading, loadingMessage, error }: { onPdfLoad: (file: File) => void, isLoading: boolean, loadingMessage: string, error: string | null }) {
     return (
         <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
             <div className="text-center mb-8">

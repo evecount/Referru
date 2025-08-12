@@ -8,19 +8,12 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 
 /**
  * Creates a PDF document proxy from a source URL.
- * It uses a CORS proxy for non-blob URLs to prevent cross-origin issues.
- * @param source A URL string (can be a public URL or a local blob URL).
+ * @param source A URL string (must be a local blob URL).
  * @returns A promise that resolves to a PDFDocumentProxy object.
  */
 async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
-    // This is a free, public proxy. In a production environment, you should host your own.
-    const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
-    
-    // Use the proxy only for http/https URLs. Blob URLs are local and don't need it.
-    const finalUrl = source.startsWith('http') ? proxyUrl + source : source;
-
     const loadingTask = pdfjs.getDocument({ 
-        url: finalUrl,
+        url: source,
          // The following options are recommended for robustness
         CMapReaderFactory: null, 
         StandardFontDataFactory: null 
@@ -31,7 +24,7 @@ async function getPdfDocument(source: string): Promise<PDFDocumentProxy> {
 
 /**
  * Gets the total number of pages in a PDF.
- * @param url - A URL string pointing to a PDF.
+ * @param url - A blob URL string pointing to a PDF.
  * @returns A promise that resolves to the number of pages.
  */
 export async function getPageCount(url: string): Promise<number> {
@@ -51,7 +44,7 @@ export async function getPageCount(url: string): Promise<number> {
 
 /**
  * Extracts text content from a specified range of pages in a PDF file.
- * @param url - A URL string pointing to a PDF.
+ * @param url - A blob URL string pointing to a PDF.
  * @param startPage - The page number to start extracting from (inclusive, 1-based).
  * @param endPage - The page number to stop extracting at (inclusive, 1-based).
  * @returns A promise that resolves to the text content of the specified pages.
