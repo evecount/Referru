@@ -24,6 +24,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
+
 
 type StudySession = {
   pdfSource: string;
@@ -60,6 +62,8 @@ function StudyToolsSidebar({ pdf, currentPage }: { pdf: PDFDocumentProxy | null,
     const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
     const [quiz, setQuiz] = useState<QuizType | null>(null);
     const [isSpeaking, setIsSpeaking] = useState(false);
+    const [audioData, setAudioData] = useState<string | null>(null);
+    const audioRef = useRef<HTMLAudioElement>(null);
     const { toast } = useToast();
 
     const handleExtractText = async () => {
@@ -68,6 +72,7 @@ function StudyToolsSidebar({ pdf, currentPage }: { pdf: PDFDocumentProxy | null,
         setExtractedText('');
         setFlashcards([]);
         setQuiz(null);
+        setAudioData(null);
 
         try {
             const text = await extractTextFromPages(pdf, currentPage, currentPage);
@@ -105,26 +110,48 @@ function StudyToolsSidebar({ pdf, currentPage }: { pdf: PDFDocumentProxy | null,
         }
     }
 
-    const handleSpeak = () => {
+    const handleSpeak = async () => {
         if (isSpeaking) {
-            window.speechSynthesis.cancel();
+            audioRef.current?.pause();
             setIsSpeaking(false);
-        } else {
-            const utterance = new SpeechSynthesisUtterance(extractedText);
-            utterance.onend = () => setIsSpeaking(false);
-            window.speechSynthesis.speak(utterance);
+            return;
+        }
+
+        if (audioData) {
+            audioRef.current?.play();
             setIsSpeaking(true);
+            return;
+        }
+
+        if (!extractedText) return;
+        setIsLoading(true);
+        try {
+            const audioB64 = await textToSpeech(extractedText);
+            setAudioData(audioB64);
+            setIsSpeaking(true);
+        } catch(e: any) {
+            toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
+            setIsSpeaking(false);
+        } finally {
+            setIsLoading(false);
         }
     };
 
     useEffect(() => {
-        // Cleanup speech synthesis on component unmount
-        return () => {
-            if (isSpeaking) {
-                window.speechSynthesis.cancel();
-            }
+        if(audioData && audioRef.current) {
+            audioRef.current.src = audioData;
+            audioRef.current.play().catch(e => console.error("Audio play failed", e));
         }
-    }, [isSpeaking]);
+    }, [audioData]);
+
+    useEffect(() => {
+        const audio = audioRef.current;
+        const onEnded = () => setIsSpeaking(false);
+        audio?.addEventListener('ended', onEnded);
+        return () => {
+            audio?.removeEventListener('ended', onEnded);
+        }
+    }, []);
 
 
     if (!isPanelOpen) {
@@ -171,8 +198,8 @@ function StudyToolsSidebar({ pdf, currentPage }: { pdf: PDFDocumentProxy | null,
                                     </CardHeader>
                                     <CardContent>
                                         <div className="flex gap-2 mb-4">
-                                            <Button onClick={handleSpeak} variant="outline" size="sm">
-                                                <Mic /> {isSpeaking ? 'Stop' : 'Read Aloud'}
+                                            <Button onClick={handleSpeak} variant="outline" size="sm" disabled={isLoading}>
+                                                <Mic /> {isSpeaking ? 'Pause' : 'Read Aloud'}
                                             </Button>
                                             <Button onClick={handleGenerateFlashcards} variant="outline" size="sm" disabled={isLoading}>
                                                 <BrainCircuit /> Make Flashcards
@@ -181,6 +208,7 @@ function StudyToolsSidebar({ pdf, currentPage }: { pdf: PDFDocumentProxy | null,
                                                 <BrainCircuit /> Quiz Me
                                             </Button>
                                         </div>
+                                        {audioData && <audio ref={audioRef} />}
                                         <p className="text-sm text-muted-foreground whitespace-pre-wrap">{extractedText}</p>
                                     </CardContent>
                                 </Card>
@@ -203,7 +231,7 @@ function StudyToolsSidebar({ pdf, currentPage }: { pdf: PDFDocumentProxy | null,
                                 {quiz ? (
                                     <Card>
                                         <CardHeader>
-                                            <CardTitle>Quiz Time!</CardTitle>
+                                            <CardTitle>{quiz.title}</CardTitle>
                                         </CardHeader>
                                         <CardContent>
                                         {quiz.questions.map((q, i) => (
@@ -236,9 +264,10 @@ function ViewerScreen({ session, resetSession }: { session: StudySession, resetS
     const { toast } = useToast();
 
      useEffect(() => {
+        let pdfDoc: PDFDocumentProxy | null = null;
         const loadPdf = async () => {
             try {
-                const pdfDoc = await getPdfDocument(session.pdfSource);
+                pdfDoc = await getPdfDocument(session.pdfSource);
                 setPdf(pdfDoc);
             } catch (error: any) {
                 console.error("Failed to load PDF:", error);
@@ -252,9 +281,10 @@ function ViewerScreen({ session, resetSession }: { session: StudySession, resetS
         loadPdf();
 
         return () => {
-            pdf?.destroy();
+            if (pdfDoc) {
+                pdfDoc.destroy();
+            }
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session.pdfSource, toast]);
 
 
@@ -341,5 +371,3 @@ export default function StudyPage() {
 
     return <ViewerScreen session={session} resetSession={resetSession} />;
 }
-
-    
