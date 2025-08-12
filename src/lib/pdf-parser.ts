@@ -35,58 +35,48 @@ export async function getPageCount(url: string): Promise<number> {
     } finally {
         if (pdf) {
             // Caching is handled by the component, so we destroy the proxy here.
-            // await pdf.destroy();
-        }
-    }
-}
-
-
-/**
- * Extracts text content from a specified range of pages in a PDF file.
- * Kept for potential future use.
- */
-export async function extractTextFromPages(url: string, startPage: number, endPage: number): Promise<string> {
-    
-    let pdf: PDFDocumentProxy | null = null;
-    try {
-        pdf = await getPdfDocument(url);
-        
-        if (startPage < 1 || endPage > pdf.numPages || startPage > endPage) {
-            throw new Error('Invalid page range.');
-        }
-
-        const pagePromises: Promise<string>[] = [];
-        for (let i = startPage; i <= endPage; i++) {
-        pagePromises.push(
-            pdf.getPage(i).then(async (page) => {
-            try {
-                const textContent = await page.getTextContent();
-                // We use `map` on `textContent.items` which is an array of TextItem
-                return textContent.items.map(item => (item as TextItem).str).join(' ');
-            } finally {
-                // It's crucial to cleanup each page to release memory
-                page.cleanup();
-            }
-            }).catch(pageError => {
-            console.error(`Error processing page ${i}:`, pageError);
-            return ''; // Return empty string for pages that fail
-            })
-        );
-        }
-    
-        const pageTexts = await Promise.all(pagePromises);
-        return pageTexts.join('\n\n');
-
-    } finally {
-        if (pdf) {
             await pdf.destroy();
         }
     }
 }
 
+
+/**
+ * Extracts text content from a specified range of pages in a PDF document.
+ */
+export async function extractTextFromPages(pdf: PDFDocumentProxy, startPage: number, endPage: number): Promise<string> {
+    
+    if (startPage < 1 || endPage > pdf.numPages || startPage > endPage) {
+        throw new Error('Invalid page range.');
+    }
+
+    const pagePromises: Promise<string>[] = [];
+    for (let i = startPage; i <= endPage; i++) {
+    pagePromises.push(
+        pdf.getPage(i).then(async (page) => {
+        try {
+            const textContent = await page.getTextContent();
+            // We use `map` on `textContent.items` which is an array of TextItem
+            return textContent.items.map(item => (item as TextItem).str).join(' ');
+        } finally {
+            // It's crucial to cleanup each page to release memory if you are done with it,
+            // but we don't do it here because the viewer might need it.
+            // page.cleanup();
+        }
+        }).catch(pageError => {
+        console.error(`Error processing page ${i}:`, pageError);
+        return ''; // Return empty string for pages that fail
+        })
+    );
+    }
+
+    const pageTexts = await Promise.all(pagePromises);
+    return pageTexts.join('\n\n');
+}
+
 /**
  * Renders a single page of a PDF to a given canvas context.
- * @param url A blob URL for the PDF.
+ * @param pdf A PDFDocumentProxy object.
  * @param pageNumber The 1-based page number to render.
  * @param canvas The canvas element to render into.
  */
@@ -112,8 +102,6 @@ export async function renderPage(pdf: PDFDocumentProxy, pageNumber: number, canv
         };
         
         await page.render(renderContext).promise;
-        
-        // The page object is managed by the calling component, so we don't cleanup here.
 
     } catch (error) {
         console.error(`Failed to render page ${pageNumber}:`, error);
@@ -130,3 +118,5 @@ export async function renderPage(pdf: PDFDocumentProxy, pageNumber: number, canv
 
 // We expose the getPdfDocument function so components can manage the PDF proxy lifecycle.
 export { getPdfDocument };
+
+    
