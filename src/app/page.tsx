@@ -20,79 +20,11 @@ import { generateQuiz } from '@/ai/flows/quiz-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 
 type StudySession = {
-  pdfSource: string; // This will be a local blob URL
+  pdfSource: string; // This can be a local blob URL or a public URL
   pageCount: number;
 };
 
 type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
-
-function PdfLoader({ onPdfLoad, isLoading }: { onPdfLoad: (file: File) => void, isLoading: boolean }) {
-  const [dragActive, setDragActive] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    if (e.target.files && e.target.files[0]) {
-      onPdfLoad(e.target.files[0]);
-    }
-  };
-
-  const handleDrag = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.type === "dragenter" || e.type === "dragover") {
-      setDragActive(true);
-    } else if (e.type === "dragleave") {
-      setDragActive(false);
-    }
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      onPdfLoad(e.dataTransfer.files[0]);
-    }
-  };
-  
-  return (
-     <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background" onDragEnter={handleDrag}>
-        <div className="text-center mb-8">
-            <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
-            <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
-        </div>
-        <Card className="w-full max-w-lg">
-            <CardHeader>
-                <CardTitle>Upload Textbook</CardTitle>
-                <CardDescription>Select a PDF file from your computer to begin.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <label 
-                    htmlFor="dropzone-file"
-                    className={`relative flex flex-col items-center justify-center w-full h-48 border-2 border-dashed rounded-lg cursor-pointer bg-card hover:bg-secondary transition-colors ${dragActive ? "border-primary bg-secondary" : ""}`}
-                >
-                     {isLoading ? (
-                         <div className="flex flex-col items-center justify-center">
-                            <Loader2 className="w-10 h-10 mb-3 text-primary animate-spin" />
-                            <p className="text-sm text-muted-foreground">Analyzing your textbook...</p>
-                         </div>
-                      ) : (
-                         <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                            <UploadCloud className="w-10 h-10 mb-3 text-muted-foreground" />
-                            <p className="mb-2 text-sm text-muted-foreground">
-                                <span className="font-semibold text-primary">Click to upload</span> or drag and drop
-                            </p>
-                            <p className="text-xs text-muted-foreground">PDF file (max 50MB)</p>
-                        </div>
-                      )}
-                    <Input ref={inputRef} id="dropzone-file" type="file" className="hidden" onChange={handleFileChange} accept=".pdf" disabled={isLoading} />
-                </label>
-            </CardContent>
-        </Card>
-        { dragActive && <div className="absolute w-full h-full top-0 left-0" onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}></div> }
-    </main>
-  );
-}
 
 function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () => void }) {
     const [currentPage, setCurrentPage] = useState(1);
@@ -291,49 +223,73 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     );
 }
 
+const WelcomeScreen = ({ onStart }: { onStart: () => void }) => {
+     return (
+        <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
+            <div className="text-center mb-8">
+                <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
+                <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
+            </div>
+            <Card className="w-full max-w-lg">
+                <CardHeader>
+                    <CardTitle>Welcome!</CardTitle>
+                    <CardDescription>Ready to start studying your textbook?</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Button onClick={onStart} size="lg" className="w-full">
+                        Start Studying
+                    </Button>
+                </CardContent>
+            </Card>
+        </main>
+    );
+}
+
 
 export default function HomePage() {
   const { toast } = useToast();
   const [session, setSession] = useState<StudySession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
   
-  useEffect(() => {
-    if (!pdfFile) return;
-
-    let objectUrl: string | null = null;
-
-    const processPdf = async () => {
-        setIsLoading(true);
-        try {
-            objectUrl = URL.createObjectURL(pdfFile);
-            const pageCount = await getPageCount(objectUrl);
-            setSession({ pdfSource: objectUrl, pageCount });
-        } catch (e: any) {
-            console.error(e);
-            toast({ variant: 'destructive', title: 'Failed to process PDF', description: e.message });
-            setSession(null);
-        } finally {
-            setIsLoading(false);
-        }
+  // This function now loads the default PDF
+  const loadDefaultPdf = async () => {
+    setIsLoading(true);
+    const pdfSource = '/sample.pdf';
+    try {
+        const pageCount = await getPageCount(pdfSource);
+        setSession({ pdfSource, pageCount });
+    } catch (e: any) {
+        console.error(e);
+        toast({ 
+            variant: 'destructive', 
+            title: 'Failed to load sample PDF', 
+            description: "Please make sure 'public/sample.pdf' exists and is a valid PDF file." 
+        });
+        setSession(null);
+    } finally {
+        setIsLoading(false);
     }
-    processPdf();
-
-    return () => {
-        if (objectUrl) {
-            URL.revokeObjectURL(objectUrl);
-        }
-    };
-  }, [pdfFile, toast]);
+  }
 
   const handleExit = () => {
     setSession(null);
-    setPdfFile(null);
+  }
+
+  if (isLoading) {
+    return (
+        <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
+             <div className="flex flex-col items-center justify-center">
+                <Loader2 className="w-10 h-10 mb-3 text-primary animate-spin" />
+                <p className="text-sm text-muted-foreground">Loading your textbook...</p>
+             </div>
+        </main>
+    )
   }
 
   if (session) {
     return <ViewerScreen session={session} onExit={handleExit} />;
   }
 
-  return <PdfLoader onPdfLoad={setPdfFile} isLoading={isLoading} />;
+  // Display a welcome screen instead of the uploader
+  return <WelcomeScreen onStart={loadDefaultPdf} />;
 }
