@@ -103,6 +103,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const [extractedText, setExtractedText] = useState('');
+    const [isPageAnalyzed, setIsPageAnalyzed] = useState(false);
     const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
     const [quiz, setQuiz] = useState<QuizType | null>(null);
     const [audioData, setAudioData] = useState<string | null>(null);
@@ -131,33 +132,35 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
         }
     }, [session.pdfSource, onExit, toast]);
 
-    const handleExtractText = async (): Promise<string | null> => {
+    const handleAnalyzePage = async (): Promise<string | null> => {
         if (!pdf) return null;
         setLoadingState('extracting');
         try {
             const text = await extractTextFromPages(pdf, currentPage, currentPage);
             setExtractedText(text);
+            setIsPageAnalyzed(true);
+            toast({ title: "Page Analyzed", description: "You can now use the AI study tools."});
             return text;
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Text Extraction Failed", description: e.message });
-            setLoadingState('idle');
+            setIsPageAnalyzed(false);
             return null;
+        } finally {
+            setLoadingState('idle');
         }
     };
 
     const handleGenerateFlashcards = async () => {
+        if (!extractedText) {
+            toast({ variant: 'destructive', title: "No text found", description: "Please analyze the page first." });
+            return;
+        }
         setFlashcards([]);
         setActiveTool('flashcards');
         setIsSheetOpen(true);
-        const text = extractedText || await handleExtractText();
-        if (!text) {
-             setIsSheetOpen(false);
-             return;
-        }
-        
         setLoadingState('generating');
         try {
-            const result = await generateFlashcards(text);
+            const result = await generateFlashcards(extractedText);
             setFlashcards(result);
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
@@ -167,18 +170,16 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     }
 
     const handleGenerateQuiz = async () => {
+        if (!extractedText) {
+             toast({ variant: 'destructive', title: "No text found", description: "Please analyze the page first." });
+             return;
+        }
         setQuiz(null);
         setActiveTool('quiz');
         setIsSheetOpen(true);
-        const text = extractedText || await handleExtractText();
-         if (!text) {
-             setIsSheetOpen(false);
-             return;
-        }
-
         setLoadingState('generating');
         try {
-            const result = await generateQuiz(text);
+            const result = await generateQuiz(extractedText);
             setQuiz(result);
         } catch (e: any) {
              toast({ variant: 'destructive', title: "Quiz Generation Failed", description: e.message });
@@ -193,6 +194,11 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
             setLoadingState('idle');
             return;
         }
+        
+        if (!extractedText) {
+             toast({ variant: 'destructive', title: "No text found", description: "Please analyze the page first." });
+             return;
+        }
 
         if (audioData && audioRef.current) {
             audioRef.current.play();
@@ -200,12 +206,9 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
             return;
         }
 
-        const text = extractedText || await handleExtractText();
-        if(!text) return;
-
         setLoadingState('generating');
         try {
-            const audioB64 = await textToSpeech(text);
+            const audioB64 = await textToSpeech(extractedText);
             setAudioData(audioB64);
         } catch(e: any) {
             toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
@@ -232,6 +235,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
 
     useEffect(() => {
         setExtractedText('');
+        setIsPageAnalyzed(false);
         setAudioData(null);
         if(loadingState === 'speaking' && audioRef.current) {
             audioRef.current.pause();
@@ -265,6 +269,8 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
                 </div>
 
                 <StudyToolbar 
+                    isPageAnalyzed={isPageAnalyzed}
+                    onAnalyze={handleAnalyzePage}
                     onSpeak={handleSpeak}
                     onFlashcards={handleGenerateFlashcards}
                     onQuiz={handleGenerateQuiz}
@@ -292,7 +298,6 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   
-  // This effect will run when a new PDF file is selected.
   useEffect(() => {
     if (!pdfFile) return;
 
@@ -301,22 +306,19 @@ export default function HomePage() {
     const processPdf = async () => {
         setIsLoading(true);
         try {
-            // Create a blob URL to avoid dealing with file paths
             objectUrl = URL.createObjectURL(pdfFile);
             const pageCount = await getPageCount(objectUrl);
             setSession({ pdfSource: objectUrl, pageCount });
         } catch (e: any) {
             console.error(e);
             toast({ variant: 'destructive', title: 'Failed to process PDF', description: e.message });
-            setSession(null); // Clear session on error
+            setSession(null);
         } finally {
             setIsLoading(false);
         }
     }
     processPdf();
 
-    // Cleanup function to revoke the object URL when the component unmounts
-    // or when the pdfFile changes.
     return () => {
         if (objectUrl) {
             URL.revokeObjectURL(objectUrl);
