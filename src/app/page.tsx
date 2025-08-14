@@ -14,7 +14,7 @@ import { saveFlashcardsForUser, getFlashcardsForUser, getBooksForUser } from '@/
 
 import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
-import type { FlashcardType, QuizType, StoredFlashcard, Textbook } from '@/types';
+import type { FlashcardType, QuizType, StoredFlashcard, Textbook, PaperSuggestion } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
 import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
@@ -23,6 +23,8 @@ import { extractTextFromPages } from '@/lib/pdf-parser';
 import { generateFlashcardsFromPage } from '@/ai/flows/visual-flashcard-flow';
 import { BookUploader } from '@/components/app/book-uploader';
 import { summarizePage } from '@/ai/flows/summarize-pages-flow';
+import { suggestPapers } from '@/ai/flows/suggest-papers-flow';
+import { useLocalStorage } from '@/hooks/use-local-storage';
 
 
 type StudySession = {
@@ -44,7 +46,10 @@ const createTextChunks = (text: string, chunkSize = 4500): string[] => {
 }
 
 function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit: () => void, user: User }) {
-    const [currentPage, setCurrentPage] = useState(1);
+    
+    const [bookmarks, setBookmarks] = useLocalStorage<{[bookId: string]: number}>('studygrid-bookmarks', {});
+
+    const [currentPage, setCurrentPage] = useState<number>(() => bookmarks[session.bookId] || 1);
     
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
@@ -60,6 +65,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     const [isPageAnalyzed, setIsPageAnalyzed] = useState(false);
     const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
     const [quiz, setQuiz] = useState<QuizType | null>(null);
+    const [paperSuggestions, setPaperSuggestions] = useState<PaperSuggestion[]>([]);
     
     const audioRef = useRef<HTMLAudioElement>(null);
     const audioQueueRef = useRef<string[]>([]);
@@ -92,6 +98,10 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
         }
     }, [session.pdfSource, session.bookId, onExit, toast, user]);
 
+    useEffect(() => {
+        setBookmarks(prev => ({...prev, [session.bookId]: currentPage}));
+    }, [currentPage, session.bookId, setBookmarks]);
+
     const handleAnalyzePage = async (): Promise<string | null> => {
         if (!pdf) return null;
         setLoadingState('extracting');
@@ -111,14 +121,15 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     };
     
     const handleSummarizePage = async () => {
-        if (!extractedText) {
+        let textToSummarize = extractedText;
+        if (!textToSummarize) {
             const analyzedText = await handleAnalyzePage();
-             if (!analyzedText) return;
-             setExtractedText(analyzedText);
+             if (!analyzedText) return null;
+             textToSummarize = analyzedText;
         }
         
         try {
-            const summary = await summarizePage(extractedText);
+            const summary = await summarizePage(textToSummarize);
             setPageSummary(summary);
             return summary;
         } catch(e: any) {
@@ -132,34 +143,44 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
              toast({ variant: 'destructive', title: "Sign in required", description: "You must be signed in to save flashcards." });
              return;
         }
-        if (!extractedText || !canvasRef.current) {
-             const analyzedText = await handleAnalyzePage();
-             if (!analyzedText) return;
-             setExtractedText(analyzedText);
-        }
-        
-        const imageDataUri = canvasRef.current!.toDataURL('image/png');
+        if (!canvasRef.current) return;
 
         setFlashcards([]);
+        setPaperSuggestions([]);
         setActiveTool('flashcards');
         setIsSheetOpen(true);
         setLoadingState('generating');
-        try {
-            const result = await generateFlashcardsFromPage({ text: extractedText, imageDataUri });
-            setFlashcards(result);
 
-            if (result.length > 0) {
-                 const newStoredFlashcards = result.map(fc => ({ ...fc, page: currentPage }));
+        try {
+            const summary = await handleSummarizePage();
+            if (!summary) {
+                toast({ variant: 'destructive', title: "Action Failed", description: "Could not analyze the page to generate content." });
+                setIsSheetOpen(false);
+                return;
+            }
+            
+            const imageDataUri = canvasRef.current!.toDataURL('image/png');
+
+            // Run both flows in parallel
+            const [flashcardResult, paperResult] = await Promise.all([
+                generateFlashcardsFromPage({ text: extractedText, imageDataUri }),
+                suggestPapers(summary)
+            ]);
+
+            setFlashcards(flashcardResult);
+            setPaperSuggestions(paperResult);
+
+            if (flashcardResult.length > 0) {
+                 const newStoredFlashcards = flashcardResult.map(fc => ({ ...fc, page: currentPage }));
                  await saveFlashcardsForUser(user.uid, session.bookId, newStoredFlashcards);
                  
-                 // Refresh depository from Firestore to get the latest data
                  const updatedDepository = await getFlashcardsForUser(user.uid, session.bookId);
                  setFlashcardDepository(updatedDepository);
-                 toast({ title: "Flashcards Saved!", description: `${result.length} new flashcards have been saved to your cloud depository.` });
+                 toast({ title: "Flashcards Saved!", description: `${flashcardResult.length} new flashcards have been saved to your cloud depository.` });
             }
 
         } catch (e: any) {
-            toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
+            toast({ variant: 'destructive', title: "Content Generation Failed", description: e.message });
         } finally {
             setLoadingState('idle');
         }
@@ -216,16 +237,15 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
             return;
         }
     
-        if (!extractedText) {
-             const analyzedText = await handleAnalyzePage();
+        let textToSpeak = extractedText;
+        if (!textToSpeak) {
+            const analyzedText = await handleAnalyzePage();
              if (!analyzedText) return;
-             setExtractedText(analyzedText); // ensure state is set before proceeding
+             textToSpeak = analyzedText;
         }
     
         setLoadingState('generating');
         try {
-            // Use the most up-to-date text
-            const textToSpeak = extractedText || await extractTextFromPages(pdf!, currentPage, currentPage);
             const chunks = createTextChunks(textToSpeak);
             const audioPromises = chunks.map(chunk => textToSpeech(chunk));
 
@@ -328,6 +348,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
                 quiz={quiz}
                 depository={flashcardDepository}
                 isLoading={loadingState === 'generating'}
+                paperSuggestions={paperSuggestions}
             />
         </div>
     );

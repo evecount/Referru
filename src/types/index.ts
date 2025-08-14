@@ -34,3 +34,11 @@ export interface Textbook {
     downloadUrl: string; // The public URL to access the file
     createdAt: number; // Timestamp
 }
+
+export interface PaperSuggestion {
+  title: string;
+  authors: string[];
+  year: number;
+  summary: string;
+  url?: string;
+}

@@ -10,9 +10,10 @@ import {
 } from "@/components/ui/sheet"
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2 } from "lucide-react";
-import type { FlashcardType, QuizType } from '@/types';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Loader2, ExternalLink } from "lucide-react";
+import type { FlashcardType, QuizType, PaperSuggestion } from '@/types';
+import { Separator } from "../ui/separator";
 
 interface StoredFlashcard extends FlashcardType {
   page: number;
@@ -25,6 +26,7 @@ interface StudyToolsSheetProps {
     quiz: QuizType | null;
     depository: StoredFlashcard[];
     isLoading: boolean;
+    paperSuggestions: PaperSuggestion[];
 }
 
 export function StudyToolsSheet({
@@ -34,7 +36,8 @@ export function StudyToolsSheet({
     flashcards,
     quiz,
     depository,
-    isLoading
+    isLoading,
+    paperSuggestions,
 }: StudyToolsSheetProps) {
 
   const renderContent = () => {
@@ -48,17 +51,48 @@ export function StudyToolsSheet({
     }
 
     if (activeTool === 'flashcards') {
-        return flashcards.length > 0 ? (
-            <Accordion type="single" collapsible className="w-full">
-                {flashcards.map((card, index) => (
-                    <AccordionItem value={`item-${index}`} key={index}>
-                        <AccordionTrigger>{card.question}</AccordionTrigger>
-                        <AccordionContent>{card.answer}</AccordionContent>
-                    </AccordionItem>
-                ))}
-            </Accordion>
-        ) : (
-            <p className="text-center text-muted-foreground pt-10">No new flashcards were generated for this page.</p>
+        return (
+            <div>
+                {flashcards.length > 0 ? (
+                    <Accordion type="single" collapsible className="w-full">
+                        {flashcards.map((card, index) => (
+                            <AccordionItem value={`item-${index}`} key={index}>
+                                <AccordionTrigger>{card.question}</AccordionTrigger>
+                                <AccordionContent>{card.answer}</AccordionContent>
+                            </AccordionItem>
+                        ))}
+                    </Accordion>
+                ) : (
+                    <p className="text-center text-muted-foreground pt-10">No new flashcards were generated for this page.</p>
+                )}
+
+                {paperSuggestions.length > 0 && (
+                    <div className="mt-8">
+                        <Separator />
+                        <h3 className="text-lg font-semibold mt-6 mb-4">Further Reading Suggestions</h3>
+                        <div className="space-y-4">
+                            {paperSuggestions.map((paper, index) => (
+                                <Card key={index}>
+                                    <CardHeader>
+                                        <CardTitle className="text-base flex justify-between items-start">
+                                            {paper.title}
+                                            {paper.url && (
+                                                <a href={paper.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline ml-2">
+                                                    <ExternalLink className="h-4 w-4" />
+                                                </a>
+                                            )}
+                                        </CardTitle>
+                                        <CardDescription>{paper.authors.join(', ')} ({paper.year})</CardDescription>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <p className="text-sm text-muted-foreground">{paper.summary}</p>
+                                    </CardContent>
+                                </Card>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
         );
     }
     
@@ -107,7 +141,7 @@ export function StudyToolsSheet({
   
   const getTitle = () => {
     switch(activeTool) {
-        case 'flashcards': return 'Generated Flashcards';
+        case 'flashcards': return 'Generated Content';
         case 'quiz': return 'Generated Quiz';
         case 'depository': return 'Flashcard Depository';
         default: return 'Study Tools';
@@ -115,7 +149,7 @@ export function StudyToolsSheet({
   }
    const getDescription = () => {
     switch(activeTool) {
-        case 'flashcards': return 'Here are the new flashcards generated from the current page.';
+        case 'flashcards': return 'Here are the flashcards and reading suggestions for the current page.';
         case 'quiz': return 'Test your knowledge with this AI-generated quiz.';
         case 'depository': return 'All flashcards you have generated for this book are stored here.';
         default: return 'AI-generated study aids.';
