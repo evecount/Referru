@@ -22,6 +22,7 @@ import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { extractTextFromPages } from '@/lib/pdf-parser';
 import { generateFlashcardsFromPage } from '@/ai/flows/visual-flashcard-flow';
 import { BookUploader } from '@/components/app/book-uploader';
+import { summarizePage } from '@/ai/flows/summarize-pages-flow';
 
 
 type StudySession = {
@@ -32,35 +33,6 @@ type StudySession = {
 };
 
 type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
-
-// This is a list of all the PDFs found in the /public directory.
-const availableBooks = [
-  '1810.10436v1.pdf',
-  '2005_Schwalbe_Schneider_O3D2005Wien.pdf',
-  'Bernstein_MatrixComputations.pdf',
-  'Boson Systems.pdf',
-  'DensityMatrisEmulation.pdf',
-  'EMSOptincs.pdf',
-  'Entropy in Quantum Information.pdf',
-  'Entropy of the Quantum-Classical Interface A Potential Metric for Security.pdf',
-  'feynman-lectures.pdf',
-  'GPT Workspace_Beacon.pdf',
-  'Griffiths - Introduction to quantum mechanics.pdf',
-  'Higgs Portal.pdf',
-  'Ion Conversion.pdf',
-  'Mathematics of Classical and Quantum Physics.pdf',
-  'matrices_algebra.pdf',
-  'MATRICES-COMPLETE_LECTURE_NOTE.pdf',
-  'MultiDimensionalDistribution_DiracComb.pdf',
-  'NeuralMatrixLaws.pdf',
-  'Nielsen Chuang.pdf',
-  'Quantum Mechanics A Paradigms Approach.pdf',
-  'Quantum-Computation-and-Quantum-Information-MICHAEL-NIELSEN-ISAAC-CHUANG.pdf',
-  'Quantum-Entropy Physics.pdf',
-  'Tiny Pointers.pdf',
-  'Update Notice Preferences Business.pdf',
-  'worsecase_hermitian.pdf',
-];
 
 // Split text into chunks that are safe for the TTS API
 const createTextChunks = (text: string, chunkSize = 4500): string[] => {
@@ -84,6 +56,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | 'depository' | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const [extractedText, setExtractedText] = useState('');
+    const [pageSummary, setPageSummary] = useState('');
     const [isPageAnalyzed, setIsPageAnalyzed] = useState(false);
     const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
     const [quiz, setQuiz] = useState<QuizType | null>(null);
@@ -136,6 +109,23 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
             setLoadingState('idle');
         }
     };
+    
+    const handleSummarizePage = async () => {
+        if (!extractedText) {
+            const analyzedText = await handleAnalyzePage();
+             if (!analyzedText) return;
+             setExtractedText(analyzedText);
+        }
+        
+        try {
+            const summary = await summarizePage(extractedText);
+            setPageSummary(summary);
+            return summary;
+        } catch(e: any) {
+             toast({ variant: 'destructive', title: "Summarization Failed", description: e.message });
+             return null;
+        }
+    }
 
     const handleGenerateFlashcards = async () => {
         if (!user) {
@@ -278,6 +268,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     useEffect(() => {
         // Reset state when the page changes
         setExtractedText('');
+        setPageSummary('');
         setIsPageAnalyzed(false);
 
         if(audioRef.current) {
