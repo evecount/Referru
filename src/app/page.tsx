@@ -17,7 +17,7 @@ import { saveFlashcardsForUser, getFlashcardsForUser, getBooksForUser } from '@/
 
 import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
-import type { FlashcardType, QuizType, StoredFlashcard, Textbook, PaperSuggestion } from '@/types';
+import type { FlashcardType, QuizType, StoredFlashcard, Textbook, PaperSuggestion, Connection } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
 import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
@@ -32,6 +32,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { findConnections } from '@/ai/flows/find-connections-flow';
 
 
 type StudySession = {
@@ -52,7 +53,7 @@ const createTextChunks = (text: string, chunkSize = 4500): string[] => {
     return chunks;
 }
 
-function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit: () => void, user: User }) {
+function ViewerScreen({ session, onExit, user, library }: { session: StudySession, onExit: () => void, user: User, library: Textbook[] }) {
     
     const [bookmarks, setBookmarks] = useLocalStorage<{[bookId: string]: number}>('studygrid-bookmarks', {});
 
@@ -65,7 +66,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     const [flashcardDepository, setFlashcardDepository] = useState<StoredFlashcard[]>([]);
 
     const [loadingState, setLoadingState] = useState<LoadingState>('idle');
-    const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | 'depository' | null>(null);
+    const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | 'depository' | 'connections' | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const [extractedText, setExtractedText] = useState('');
     const [pageSummary, setPageSummary] = useState('');
@@ -73,6 +74,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
     const [quiz, setQuiz] = useState<QuizType | null>(null);
     const [paperSuggestions, setPaperSuggestions] = useState<PaperSuggestion[]>([]);
+    const [connections, setConnections] = useState<Connection[]>([]);
     
     const audioRef = useRef<HTMLAudioElement>(null);
     const audioQueueRef = useRef<string[]>([]);
@@ -129,16 +131,19 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     
     const handleSummarizePage = async () => {
         let textToSummarize = extractedText;
-        if (!textToSummarize) {
+        if (!isPageAnalyzed) {
             const analyzedText = await handleAnalyzePage();
              if (!analyzedText) return null;
              textToSummarize = analyzedText;
         }
         
         try {
-            const summary = await summarizePage(textToSummarize);
-            setPageSummary(summary);
-            return summary;
+            if (!pageSummary) {
+                const summary = await summarizePage(textToSummarize);
+                setPageSummary(summary);
+                return summary;
+            }
+            return pageSummary;
         } catch(e: any) {
              toast({ variant: 'destructive', title: "Summarization Failed", description: e.message });
              return null;
@@ -154,6 +159,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
 
         setFlashcards([]);
         setPaperSuggestions([]);
+        setConnections([]);
         setActiveTool('flashcards');
         setIsSheetOpen(true);
         setLoadingState('generating');
@@ -194,18 +200,19 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     }
 
     const handleGenerateQuiz = async () => {
-        let textToSpeak = extractedText;
-        if (!textToSpeak) {
+        let textToUse = extractedText;
+        if (!isPageAnalyzed) {
              const analyzedText = await handleAnalyzePage();
              if (!analyzedText) return;
-             textToSpeak = analyzedText;
+             textToUse = analyzedText;
         }
         setQuiz(null);
+        setConnections([]);
         setActiveTool('quiz');
         setIsSheetOpen(true);
         setLoadingState('generating');
         try {
-            const result = await generateQuiz(extractedText);
+            const result = await generateQuiz(textToUse);
             setQuiz(result);
         } catch (e: any) {
              toast({ variant: 'destructive', title: "Quiz Generation Failed", description: e.message });
@@ -218,6 +225,38 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
         setActiveTool('depository');
         setIsSheetOpen(true);
     }
+
+    const handleFindConnections = async () => {
+        setConnections([]);
+        setActiveTool('connections');
+        setIsSheetOpen(true);
+        setLoadingState('generating');
+
+        try {
+            const summary = await handleSummarizePage();
+            if (!summary) {
+                toast({ variant: 'destructive', title: "Action Failed", description: "Could not analyze the page to generate content." });
+                setIsSheetOpen(false);
+                return;
+            }
+            
+            const otherBooks = library
+                .filter(book => book.id !== session.bookId)
+                .map(book => ({ id: book.id, title: book.title }));
+
+            if (otherBooks.length === 0) {
+                setConnections([]); // Set to empty to show message
+            } else {
+                const connectionResult = await findConnections({ summary, library: otherBooks });
+                setConnections(connectionResult);
+            }
+
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Connection Finding Failed", description: e.message });
+        } finally {
+            setLoadingState('idle');
+        }
+    };
     
     const playNextInQueue = useCallback(() => {
         if (audioQueueRef.current.length > 0 && audioRef.current) {
@@ -246,7 +285,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
         }
     
         let textToSpeak = extractedText;
-        if (!textToSpeak) {
+        if (!isPageAnalyzed) {
             const analyzedText = await handleAnalyzePage();
              if (!analyzedText) return;
              textToSpeak = analyzedText;
@@ -343,6 +382,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
                     onFlashcards={handleGenerateFlashcards}
                     onQuiz={handleGenerateQuiz}
                     onShowDepository={handleShowDepository}
+                    onFindConnections={handleFindConnections}
                     loadingState={loadingState}
                 />
                  <audio ref={audioRef} />
@@ -357,6 +397,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
                 depository={flashcardDepository}
                 isLoading={loadingState === 'generating'}
                 paperSuggestions={paperSuggestions}
+                connections={connections}
             />
         </div>
     );
@@ -460,34 +501,15 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
     );
 }
 
-const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: { 
+const BookSelectionScreen = ({ onSelectBook, user, books, onSignIn, onSignOut }: { 
     onSelectBook: (book: Textbook) => void,
     user: User | null,
+    books: Textbook[],
     onSignIn: () => void,
     onSignOut: () => void
 }) => {
-    const [books, setBooks] = useState<Textbook[]>([]);
     const [isLoading, setIsLoading] = useState(false);
-    const { toast } = useToast();
-
-    const fetchBooks = useCallback(async () => {
-        if (!user) return;
-        setIsLoading(true);
-        try {
-            const userBooks = await getBooksForUser(user.uid);
-            setBooks(userBooks);
-        } catch (error: any) {
-            toast({ variant: "destructive", title: "Failed to load your library", description: error.message });
-        } finally {
-            setIsLoading(false);
-        }
-    }, [user, toast]);
-
-    useEffect(() => {
-        fetchBooks();
-    }, [fetchBooks]);
-
-
+    
      return (
         <main className="flex min-h-screen flex-col items-center p-8 bg-background">
             <header className="w-full max-w-5xl flex justify-between items-center">
@@ -509,7 +531,7 @@ const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: {
             
             {user ? (
                 <div className="w-full max-w-5xl">
-                    <BookUploader user={user} onUploadSuccess={fetchBooks} />
+                    <BookUploader user={user} onUploadSuccess={() => { /* Handled by HomePage now */ }} />
                     <Card className="mt-8">
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2"><Library /> Your Library</CardTitle>
@@ -566,14 +588,29 @@ export default function HomePage() {
   const [session, setSession] = useState<StudySession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [user, setUser] = useState<User | null>(null);
+  const [books, setBooks] = useState<Textbook[]>([]);
   
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
         setUser(currentUser);
+        if (currentUser) {
+            fetchBooks(currentUser.uid);
+        } else {
+            setBooks([]);
+        }
         setIsLoading(false);
     });
     return () => unsubscribe();
   }, []);
+
+  const fetchBooks = useCallback(async (uid: string) => {
+    try {
+        const userBooks = await getBooksForUser(uid);
+        setBooks(userBooks);
+    } catch (error: any) {
+        toast({ variant: "destructive", title: "Failed to load your library", description: error.message });
+    }
+  }, [toast]);
 
   const handleSignIn = async () => {
     const provider = new GoogleAuthProvider();
@@ -622,7 +659,7 @@ export default function HomePage() {
     setSession(null);
   }
 
-  if (isLoading) {
+  if (isLoading && !user) {
     return (
         <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
              <div className="flex flex-col items-center justify-center">
@@ -634,8 +671,16 @@ export default function HomePage() {
   }
 
   if (session && user) {
-    return <ViewerScreen session={session} onExit={handleExit} user={user} />;
+    return <ViewerScreen session={session} onExit={handleExit} user={user} library={books} />;
   }
 
-  return <BookSelectionScreen onSelectBook={handleSelectBook} user={user} onSignIn={handleSignIn} onSignOut={handleSignOut} />;
+  return (
+      <BookSelectionScreen 
+          onSelectBook={handleSelectBook} 
+          user={user} 
+          books={books}
+          onSignIn={handleSignIn} 
+          onSignOut={handleSignOut}
+       />
+   );
 }

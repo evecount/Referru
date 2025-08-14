@@ -42,3 +42,9 @@ export interface PaperSuggestion {
   summary: string;
   url?: string;
 }
+
+export interface Connection {
+    bookId: string;
+    title: string;
+    reason: string;
+}

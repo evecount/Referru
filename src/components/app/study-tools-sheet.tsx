@@ -12,7 +12,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Loader2, ExternalLink } from "lucide-react";
-import type { FlashcardType, QuizType, PaperSuggestion } from '@/types';
+import type { FlashcardType, QuizType, PaperSuggestion, Connection } from '@/types';
 import { Separator } from "../ui/separator";
 
 interface StoredFlashcard extends FlashcardType {
@@ -21,12 +21,13 @@ interface StoredFlashcard extends FlashcardType {
 interface StudyToolsSheetProps {
     isOpen: boolean;
     setIsOpen: (isOpen: boolean) => void;
-    activeTool: 'flashcards' | 'quiz' | 'depository' | null;
+    activeTool: 'flashcards' | 'quiz' | 'depository' | 'connections' | null;
     flashcards: FlashcardType[];
     quiz: QuizType | null;
     depository: StoredFlashcard[];
     isLoading: boolean;
     paperSuggestions: PaperSuggestion[];
+    connections: Connection[];
 }
 
 export function StudyToolsSheet({
@@ -38,6 +39,7 @@ export function StudyToolsSheet({
     depository,
     isLoading,
     paperSuggestions,
+    connections,
 }: StudyToolsSheetProps) {
 
   const renderContent = () => {
@@ -114,6 +116,28 @@ export function StudyToolsSheet({
         );
     }
 
+    if (activeTool === 'connections') {
+      return connections.length > 0 ? (
+        <div className="space-y-4">
+          {connections.map((conn, index) => (
+            <Card key={index}>
+              <CardHeader>
+                <CardTitle className="text-base">{conn.title}</CardTitle>
+                <CardDescription>Connection Suggestion</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">{conn.reason}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <p className="text-center text-muted-foreground pt-10">
+          No connections found in your library for this topic. Try adding more books!
+        </p>
+      );
+    }
+
     if (activeTool === 'quiz') {
         return quiz ? (
             <Card>
@@ -144,6 +168,7 @@ export function StudyToolsSheet({
         case 'flashcards': return 'Generated Content';
         case 'quiz': return 'Generated Quiz';
         case 'depository': return 'Flashcard Depository';
+        case 'connections': return 'Inter-Textbook Connections';
         default: return 'Study Tools';
     }
   }
@@ -152,6 +177,7 @@ export function StudyToolsSheet({
         case 'flashcards': return 'Here are the flashcards and reading suggestions for the current page.';
         case 'quiz': return 'Test your knowledge with this AI-generated quiz.';
         case 'depository': return 'All flashcards you have generated for this book are stored here.';
+        case 'connections': return 'The AI has found conceptual links to other books in your library.';
         default: return 'AI-generated study aids.';
     }
   }

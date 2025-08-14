@@ -1,7 +1,7 @@
 
 'use client';
 
-import { BrainCircuit, FileQuestion, Layers, Loader2, Mic, Pause, ScanLine, BookOpen } from 'lucide-react';
+import { BrainCircuit, FileQuestion, Layers, Loader2, Mic, Pause, ScanLine, BookOpen, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -14,6 +14,7 @@ interface StudyToolbarProps {
   onFlashcards: () => void;
   onQuiz: () => void;
   onShowDepository: () => void;
+  onFindConnections: () => void;
   loadingState: LoadingState;
 }
 
@@ -24,6 +25,7 @@ export function StudyToolbar({
     onFlashcards,
     onQuiz,
     onShowDepository,
+    onFindConnections,
     loadingState 
 }: StudyToolbarProps) {
     const isLoading = loadingState !== 'idle';
@@ -100,6 +102,23 @@ export function StudyToolbar({
                             </TooltipTrigger>
                             <TooltipContent>
                                 <p>Generate Quiz</p>
+                            </TooltipContent>
+                        </Tooltip>
+
+                         <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={onFindConnections}
+                                    disabled={isLoading}
+                                    className="rounded-full h-12 w-12"
+                                >
+                                    <Zap />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                <p>Find Connections</p>
                             </TooltipContent>
                         </Tooltip>
                         
