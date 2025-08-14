@@ -1,7 +1,7 @@
 
 'use client';
 
-import { BrainCircuit, FileQuestion, Layers, Loader2, Mic, Pause, ScanLine } from 'lucide-react';
+import { BrainCircuit, FileQuestion, Layers, Loader2, Mic, Pause, ScanLine, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -13,6 +13,7 @@ interface StudyToolbarProps {
   onSpeak: () => void;
   onFlashcards: () => void;
   onQuiz: () => void;
+  onShowDepository: () => void;
   loadingState: LoadingState;
 }
 
@@ -22,9 +23,10 @@ export function StudyToolbar({
     onSpeak,
     onFlashcards,
     onQuiz,
+    onShowDepository,
     loadingState 
 }: StudyToolbarProps) {
-    const isLoading = loadingState !== 'idle' && loadingState !== 'speaking';
+    const isLoading = loadingState !== 'idle';
     const isAnalyzing = loadingState === 'extracting';
   
     return (
@@ -56,7 +58,7 @@ export function StudyToolbar({
                                     variant="ghost"
                                     size="icon"
                                     onClick={onSpeak}
-                                    disabled={isLoading}
+                                    disabled={isLoading && loadingState !== 'speaking'}
                                     className="rounded-full h-12 w-12"
                                 >
                                 {loadingState === 'speaking' ? <Pause className="text-primary" /> : <Mic />}
@@ -100,11 +102,28 @@ export function StudyToolbar({
                                 <p>Generate Quiz</p>
                             </TooltipContent>
                         </Tooltip>
+                        
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={onShowDepository}
+                                    disabled={isLoading}
+                                    className="rounded-full h-12 w-12"
+                                >
+                                    <BookOpen />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                <p>Flashcard Depository</p>
+                            </TooltipContent>
+                        </Tooltip>
                     </>
                 )}
             </TooltipProvider>
 
-            {(isLoading && !isAnalyzing) && (
+            {(isLoading && !isAnalyzing && loadingState !== 'speaking') && (
                  <div className="flex items-center justify-center h-12 w-12 text-primary">
                     <Loader2 className="animate-spin" />
                  </div>

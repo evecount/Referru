@@ -2,12 +2,13 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, Book, Library } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library, BookOpen } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { useLocalStorage } from '@/hooks/use-local-storage';
 
 import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
@@ -26,36 +27,41 @@ type StudySession = {
   title: string;
 };
 
+interface StoredFlashcard extends FlashcardType {
+  page: number;
+}
+
+type FlashcardDepository = Record<string, StoredFlashcard[]>;
+
 type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
 
 // This is a list of all the PDFs found in the /public directory.
-// In a real-world scenario, this might come from a server API.
 const availableBooks = [
-    '1810.10436v1.pdf',
-    '2005_Schwalbe_Schneider_O3D2005Wien.pdf',
-    'Bernstein_MatrixComputations.pdf',
-    'Boson Systems.pdf',
-    'DensityMatrisEmulation.pdf',
-    'EMSOptincs.pdf',
-    'Entropy in Quantum Information.pdf',
-    'Entropy of the Quantum-Classical Interface A Potential Metric for Security.pdf',
-    'feynman-lectures.pdf',
-    'GPT Workspace_Beacon.pdf',
-    'Griffiths - Introduction to quantum mechanics.pdf',
-    'Higgs Portal.pdf',
-    'Ion Conversion.pdf',
-    'Mathematics of Classical and Quantum Physics.pdf',
-    'matrices_algebra.pdf',
-    'MATRICES-COMPLETE_LECTURE_NOTE.pdf',
-    'MultiDimensionalDistribution_DiracComb.pdf',
-    'NeuralMatrixLaws.pdf',
-    'Nielsen Chuang.pdf',
-    'Quantum Mechanics A Paradigms Approach.pdf',
-    'Quantum-Computation-and-Quantum-Information-MICHAEL-NIELSEN-ISAAC-CHUANG.pdf',
-    'Quantum-Entropy Physics.pdf',
-    'Tiny Pointers.pdf',
-    'Update Notice Preferences Business.pdf',
-    'worsecase_hermitian.pdf',
+  '1810.10436v1.pdf',
+  '2005_Schwalbe_Schneider_O3D2005Wien.pdf',
+  'Bernstein_MatrixComputations.pdf',
+  'Boson Systems.pdf',
+  'DensityMatrisEmulation.pdf',
+  'EMSOptincs.pdf',
+  'Entropy in Quantum Information.pdf',
+  'Entropy of the Quantum-Classical Interface A Potential Metric for Security.pdf',
+  'feynman-lectures.pdf',
+  'GPT Workspace_Beacon.pdf',
+  'Griffiths - Introduction to quantum mechanics.pdf',
+  'Higgs Portal.pdf',
+  'Ion Conversion.pdf',
+  'Mathematics of Classical and Quantum Physics.pdf',
+  'matrices_algebra.pdf',
+  'MATRICES-COMPLETE_LECTURE_NOTE.pdf',
+  'MultiDimensionalDistribution_DiracComb.pdf',
+  'NeuralMatrixLaws.pdf',
+  'Nielsen Chuang.pdf',
+  'Quantum Mechanics A Paradigms Approach.pdf',
+  'Quantum-Computation-and-Quantum-Information-MICHAEL-NIELSEN-ISAAC-CHUANG.pdf',
+  'Quantum-Entropy Physics.pdf',
+  'Tiny Pointers.pdf',
+  'Update Notice Preferences Business.pdf',
+  'worsecase_hermitian.pdf',
 ];
 
 // Split text into chunks that are safe for the TTS API
@@ -72,9 +78,12 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    
+    const [flashcardDepository, setFlashcardDepository] = useLocalStorage<FlashcardDepository>('flashcardDepository', {});
+    const currentBookFlashcards = flashcardDepository[session.pdfSource] || [];
 
     const [loadingState, setLoadingState] = useState<LoadingState>('idle');
-    const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | null>(null);
+    const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | 'depository' | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const [extractedText, setExtractedText] = useState('');
     const [isPageAnalyzed, setIsPageAnalyzed] = useState(false);
@@ -139,6 +148,14 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
         try {
             const result = await generateFlashcardsFromPage({ text: extractedText, imageDataUri });
             setFlashcards(result);
+            if (result.length > 0) {
+                 const newStoredFlashcards: StoredFlashcard[] = result.map(fc => ({ ...fc, page: currentPage }));
+                 setFlashcardDepository(prev => ({
+                     ...prev,
+                     [session.pdfSource]: [...(prev[session.pdfSource] || []), ...newStoredFlashcards]
+                 }));
+                 toast({ title: "Flashcards Saved!", description: `${result.length} new flashcards have been added to your depository.` });
+            }
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
         } finally {
@@ -163,6 +180,11 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
         } finally {
             setLoadingState('idle');
         }
+    }
+
+    const handleShowDepository = () => {
+        setActiveTool('depository');
+        setIsSheetOpen(true);
     }
     
     const handleSpeak = async () => {
@@ -259,6 +281,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
                     onSpeak={handleSpeak}
                     onFlashcards={handleGenerateFlashcards}
                     onQuiz={handleGenerateQuiz}
+                    onShowDepository={handleShowDepository}
                     loadingState={loadingState}
                 />
                  <audio ref={audioRef} />
@@ -270,6 +293,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
                 activeTool={activeTool}
                 flashcards={flashcards}
                 quiz={quiz}
+                depository={currentBookFlashcards}
                 isLoading={loadingState === 'generating'}
             />
         </div>

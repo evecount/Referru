@@ -14,13 +14,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2 } from "lucide-react";
 import type { FlashcardType, QuizType } from '@/types';
 
-
+interface StoredFlashcard extends FlashcardType {
+  page: number;
+}
 interface StudyToolsSheetProps {
     isOpen: boolean;
     setIsOpen: (isOpen: boolean) => void;
-    activeTool: 'flashcards' | 'quiz' | null;
+    activeTool: 'flashcards' | 'quiz' | 'depository' | null;
     flashcards: FlashcardType[];
     quiz: QuizType | null;
+    depository: StoredFlashcard[];
     isLoading: boolean;
 }
 
@@ -30,6 +33,7 @@ export function StudyToolsSheet({
     activeTool,
     flashcards,
     quiz,
+    depository,
     isLoading
 }: StudyToolsSheetProps) {
 
@@ -54,7 +58,25 @@ export function StudyToolsSheet({
                 ))}
             </Accordion>
         ) : (
-            <p className="text-center text-muted-foreground pt-10">No flashcards generated for this page.</p>
+            <p className="text-center text-muted-foreground pt-10">No new flashcards were generated for this page.</p>
+        );
+    }
+    
+    if (activeTool === 'depository') {
+        return depository.length > 0 ? (
+            <Accordion type="single" collapsible className="w-full">
+                {depository.map((card, index) => (
+                    <AccordionItem value={`item-${index}`} key={index}>
+                        <AccordionTrigger>
+                            <span className="flex-1 text-left">{card.question}</span>
+                            <span className="text-xs text-muted-foreground font-normal ml-4">p. {card.page}</span>
+                        </AccordionTrigger>
+                        <AccordionContent>{card.answer}</AccordionContent>
+                    </AccordionItem>
+                ))}
+            </Accordion>
+        ) : (
+            <p className="text-center text-muted-foreground pt-10">Your depository is empty. Generate some flashcards to get started!</p>
         );
     }
 
@@ -87,7 +109,16 @@ export function StudyToolsSheet({
     switch(activeTool) {
         case 'flashcards': return 'Generated Flashcards';
         case 'quiz': return 'Generated Quiz';
+        case 'depository': return 'Flashcard Depository';
         default: return 'Study Tools';
+    }
+  }
+   const getDescription = () => {
+    switch(activeTool) {
+        case 'flashcards': return 'Here are the new flashcards generated from the current page.';
+        case 'quiz': return 'Test your knowledge with this AI-generated quiz.';
+        case 'depository': return 'All flashcards you have generated for this book are stored here.';
+        default: return 'AI-generated study aids.';
     }
   }
 
@@ -97,7 +128,7 @@ export function StudyToolsSheet({
         <SheetHeader>
           <SheetTitle>{getTitle()}</SheetTitle>
            <SheetDescription>
-            AI-generated study aids for the current page.
+            {getDescription()}
           </SheetDescription>
         </SheetHeader>
         <ScrollArea className="h-[calc(100%-4rem)] mt-4 pr-4">
