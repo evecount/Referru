@@ -82,8 +82,6 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     const [quiz, setQuiz] = useState<QuizType | null>(null);
     
     const audioRef = useRef<HTMLAudioElement>(null);
-    const textChunksRef = useRef<string[]>([]);
-    const currentChunkIndexRef = useRef<number>(0);
 
      useEffect(() => {
         let pdfDoc: PDFDocumentProxy | null = null;
@@ -167,38 +165,16 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
         }
     }
     
-    const playNextChunk = async () => {
-        const currentChunk = textChunksRef.current[currentChunkIndexRef.current];
-        if (!currentChunk) {
-            setLoadingState('idle');
-            return; // All chunks played
-        }
-
-        setLoadingState('generating');
-        try {
-            const audioB64 = await textToSpeech(currentChunk);
-            if (audioRef.current) {
-                audioRef.current.src = audioB64;
-                audioRef.current.play().catch(e => console.error("Audio play failed", e));
-                setLoadingState('speaking');
-                currentChunkIndexRef.current++;
-            }
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
-            setLoadingState('idle');
-        }
-    };
-
     const handleSpeak = async () => {
         const audio = audioRef.current;
         if (!audio) return;
-
+    
         if (loadingState === 'speaking') {
             audio.pause();
             setLoadingState('idle');
             return;
         }
-
+    
         if (loadingState === 'idle' && audio.src && audio.paused) {
              audio.play().catch(e => console.error("Audio play failed", e));
              setLoadingState('speaking');
@@ -209,36 +185,37 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
              toast({ variant: 'destructive', title: "No text found", description: "Please analyze the page first." });
              return;
         }
-
-        textChunksRef.current = createTextChunks(extractedText);
-        currentChunkIndexRef.current = 0;
-        await playNextChunk();
+    
+        setLoadingState('generating');
+        try {
+            const chunks = createTextChunks(extractedText);
+            const audioSrc = await textToSpeech(chunks[0]);
+            if (audioRef.current) {
+                audioRef.current.src = audioSrc;
+                audioRef.current.play().catch(e => console.error("Audio play failed", e));
+                setLoadingState('speaking');
+            }
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
+            setLoadingState('idle');
+        }
     };
-
 
     useEffect(() => {
         const audio = audioRef.current;
-        const handleAudioEnd = () => {
-            if (currentChunkIndexRef.current < textChunksRef.current.length) {
-                playNextChunk();
-            } else {
-                setLoadingState('idle');
-            }
-        };
+        const handleAudioEnd = () => setLoadingState('idle');
 
         audio?.addEventListener('ended', handleAudioEnd);
         return () => {
             audio?.removeEventListener('ended', handleAudioEnd);
         }
-    }, []); // No dependencies, we are using refs to manage state for the audio playback
+    }, []);
 
 
     useEffect(() => {
         // Reset state when the page changes
         setExtractedText('');
         setIsPageAnalyzed(false);
-        textChunksRef.current = [];
-        currentChunkIndexRef.current = 0;
 
         if(audioRef.current) {
             audioRef.current.pause();
