@@ -375,7 +375,7 @@ const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: {
             <header className="w-full max-w-5xl flex justify-between items-center">
                 <div className="flex items-center gap-2">
                     <Book className="text-primary h-8 w-8"/>
-                    <h1 className="text-2xl font-bold font-headline text-primary">TextBook Ace</h1>
+                    <h1 className="text-2xl font-bold font-headline text-primary">StudyGrid</h1>
                 </div>
                 {user ? (
                     <Button variant="outline" onClick={onSignOut}><LogOut className="mr-2"/> Sign Out</Button>
