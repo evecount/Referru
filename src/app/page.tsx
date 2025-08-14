@@ -2,12 +2,13 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound, BrainCircuit } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { type User, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
@@ -544,17 +545,27 @@ const BookSelectionScreen = ({ onSelectBook, user, books, onSignIn, onSignOut }:
                                 </div>
                            ) : books.length > 0 ? (
                                 books.map(book => (
-                                    <Button 
-                                        key={book.id}
-                                        variant="outline"
-                                        className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
-                                        onClick={() => onSelectBook(book)}
-                                    >
-                                        <div className="flex items-center gap-3">
-                                           <Book className="text-primary" />
-                                           <span className="font-semibold">{book.title}</span>
-                                        </div>
-                                    </Button>
+                                    <Card key={book.id} className="flex flex-col">
+                                        <CardContent className="p-4 flex-grow flex items-start gap-3">
+                                            <Book className="text-primary mt-1" />
+                                            <span className="font-semibold">{book.title}</span>
+                                        </CardContent>
+                                        <CardFooter className="p-2 border-t flex gap-2">
+                                            <Button 
+                                                variant="secondary"
+                                                className="w-full"
+                                                onClick={() => onSelectBook(book)}
+                                            >
+                                                Study
+                                            </Button>
+                                            <Link href={`/grid/${book.id}`} className="w-full">
+                                                <Button variant="outline" className="w-full">
+                                                    <BrainCircuit />
+                                                    Grid
+                                                </Button>
+                                            </Link>
+                                        </CardFooter>
+                                    </Card>
                                 ))
                            ) : (
                                <p className="text-center text-muted-foreground p-8 col-span-full">Your library is empty. Upload your first textbook to get started!</p>

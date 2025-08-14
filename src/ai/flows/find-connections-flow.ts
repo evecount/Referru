@@ -29,7 +29,7 @@ const ConnectionSchema = z.object({
 
 // Zod schema for the list of suggestions
 const ConnectionsSchema = z.object({
-  connections: z.array(ConnectionSchema).describe('An array of 2-3 relevant textbook connections.'),
+  connections: z.array(ConnectionSchema).describe('An array of 0-2 relevant textbook connections.'),
 });
 
 
@@ -42,8 +42,10 @@ const connectionPrompt = ai.definePrompt({
       A student has provided you with a summary of a specific topic they are currently studying from one textbook.
       You also have a list of the other textbooks in their digital library.
 
-      Your task is to identify 2-3 meaningful, non-obvious connections between the student's current topic and the other books in their library.
+      Your task is to identify up to 2 of the most meaningful, non-obvious connections between the student's current topic and the other books in their library.
       For each connection, explain *why* it's relevant. For example, does another book offer a foundational concept, a different perspective, or a real-world application of the topic?
+      
+      Prioritize quality over quantity. A single, insightful connection is better than two weak ones.
 
       Do not suggest the book the student is currently reading. Focus only on the *other* books in the library.
       If no strong connections can be made, return an empty list.
