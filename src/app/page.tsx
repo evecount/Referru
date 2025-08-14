@@ -461,7 +461,7 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
 }
 
 const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: { 
-    onSelectBook: (path: string, title: string, bookId: string) => void,
+    onSelectBook: (book: Textbook) => void,
     user: User | null,
     onSignIn: () => void,
     onSignOut: () => void
@@ -526,7 +526,7 @@ const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: {
                                         key={book.id}
                                         variant="outline"
                                         className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
-                                        onClick={() => onSelectBook(book.downloadUrl, book.title, book.id)}
+                                        onClick={() => onSelectBook(book)}
                                     >
                                         <div className="flex items-center gap-3">
                                            <Book className="text-primary" />
@@ -595,17 +595,21 @@ export default function HomePage() {
     }
   }
 
-  const handleSelectBook = async (pdfPath: string, title: string, bookId: string) => {
+  const handleSelectBook = async (book: Textbook) => {
     setIsLoading(true);
-    const pdfSource = pdfPath;
     try {
-        const pageCount = await getPageCount(pdfSource);
-        setSession({ pdfSource, pageCount, title, bookId });
+        const pageCount = await getPageCount(book.downloadUrl);
+        setSession({ 
+            pdfSource: book.downloadUrl, 
+            pageCount, 
+            title: book.title, 
+            bookId: book.id 
+        });
     } catch (e: any) {
         console.error(e);
         toast({ 
             variant: 'destructive', 
-            title: `Failed to load ${title}`, 
+            title: `Failed to load ${book.title}`, 
             description: "There might be a problem with the file or network access. Check CORS settings on your bucket if this persists."
         });
         setSession(null);
