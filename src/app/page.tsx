@@ -2,17 +2,19 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, Book, Library, BookOpen } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
+import { type User, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'firebase/auth';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { useLocalStorage } from '@/hooks/use-local-storage';
+import { auth } from '@/lib/firebase';
+import { saveFlashcardsForUser, getFlashcardsForUser } from '@/lib/firestore';
 
 import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
-import type { FlashcardType, QuizType } from '@/types';
+import type { FlashcardType, QuizType, StoredFlashcard } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
 import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
@@ -25,13 +27,8 @@ type StudySession = {
   pdfSource: string;
   pageCount: number;
   title: string;
+  bookId: string;
 };
-
-interface StoredFlashcard extends FlashcardType {
-  page: number;
-}
-
-type FlashcardDepository = Record<string, StoredFlashcard[]>;
 
 type LoadingState = 'idle' | 'extracting' | 'generating' | 'speaking';
 
@@ -73,14 +70,13 @@ const createTextChunks = (text: string, chunkSize = 4500): string[] => {
     return chunks;
 }
 
-function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () => void }) {
+function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit: () => void, user: User }) {
     const [currentPage, setCurrentPage] = useState(1);
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     
-    const [flashcardDepository, setFlashcardDepository] = useLocalStorage<FlashcardDepository>('flashcardDepository', {});
-    const currentBookFlashcards = flashcardDepository[session.pdfSource] || [];
+    const [flashcardDepository, setFlashcardDepository] = useState<StoredFlashcard[]>([]);
 
     const [loadingState, setLoadingState] = useState<LoadingState>('idle');
     const [activeTool, setActiveTool] = useState<'flashcards' | 'quiz' | 'depository' | null>(null);
@@ -109,11 +105,15 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
             }
         };
         loadPdf();
+        
+        // Load existing flashcards from Firestore
+        getFlashcardsForUser(user.uid, session.bookId).then(setFlashcardDepository);
+
 
         return () => {
             pdfDoc?.destroy();
         }
-    }, [session.pdfSource, onExit, toast]);
+    }, [session.pdfSource, session.bookId, onExit, toast, user.uid]);
 
     const handleAnalyzePage = async (): Promise<string | null> => {
         if (!pdf) return null;
@@ -149,12 +149,11 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
             const result = await generateFlashcardsFromPage({ text: extractedText, imageDataUri });
             setFlashcards(result);
             if (result.length > 0) {
-                 const newStoredFlashcards: StoredFlashcard[] = result.map(fc => ({ ...fc, page: currentPage }));
-                 setFlashcardDepository(prev => ({
-                     ...prev,
-                     [session.pdfSource]: [...(prev[session.pdfSource] || []), ...newStoredFlashcards]
-                 }));
-                 toast({ title: "Flashcards Saved!", description: `${result.length} new flashcards have been added to your depository.` });
+                 const newStoredFlashcards = result.map(fc => ({ ...fc, page: currentPage }));
+                 await saveFlashcardsForUser(user.uid, session.bookId, newStoredFlashcards);
+                 const updatedDepository = await getFlashcardsForUser(user.uid, session.bookId);
+                 setFlashcardDepository(updatedDepository);
+                 toast({ title: "Flashcards Saved!", description: `${result.length} new flashcards have been saved to your cloud depository.` });
             }
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
@@ -293,44 +292,60 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
                 activeTool={activeTool}
                 flashcards={flashcards}
                 quiz={quiz}
-                depository={currentBookFlashcards}
+                depository={flashcardDepository}
                 isLoading={loadingState === 'generating'}
             />
         </div>
     );
 }
 
-const BookSelectionScreen = ({ onSelectBook }: { onSelectBook: (path: string, title: string) => void }) => {
+const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: { 
+    onSelectBook: (path: string, title: string, bookId: string) => void,
+    user: User | null,
+    onSignIn: () => void,
+    onSignOut: () => void
+}) => {
      return (
         <main className="flex min-h-screen flex-col items-center p-8 bg-background">
-            <div className="text-center mb-8">
+            <div className="w-full max-w-4xl flex justify-end">
+                {user ? (
+                    <Button variant="outline" onClick={onSignOut}><LogOut className="mr-2"/> Sign Out</Button>
+                ) : (
+                    <Button onClick={onSignIn}><LogIn className="mr-2" /> Sign in with Google</Button>
+                )}
+            </div>
+            <div className="text-center my-8">
                 <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
                 <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
             </div>
-            <Card className="w-full max-w-4xl">
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2"><Library /> Your Library</CardTitle>
-                    <CardDescription>Select a textbook to begin studying.</CardDescription>
-                </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {availableBooks.map(bookPath => {
-                        const title = bookPath.replace('.pdf', '').replace(/_/g, ' ');
-                        return (
-                            <Button 
-                                key={bookPath}
-                                variant="outline"
-                                className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
-                                onClick={() => onSelectBook(bookPath, title)}
-                            >
-                                <div className="flex items-center gap-3">
-                                   <Book className="text-primary" />
-                                   <span className="font-semibold">{title}</span>
-                                </div>
-                            </Button>
-                        )
-                    })}
-                </CardContent>
-            </Card>
+            
+            {user && (
+                <Card className="w-full max-w-4xl">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2"><Library /> Your Library</CardTitle>
+                        <CardDescription>Select a textbook to begin studying.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {availableBooks.map(bookPath => {
+                            const title = bookPath.replace('.pdf', '').replace(/_/g, ' ');
+                            const bookId = bookPath.replace('.pdf', '');
+                            return (
+                                <Button 
+                                    key={bookPath}
+                                    variant="outline"
+                                    className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
+                                    onClick={() => onSelectBook(bookPath, title, bookId)}
+                                >
+                                    <div className="flex items-center gap-3">
+                                       <Book className="text-primary" />
+                                       <span className="font-semibold">{title}</span>
+                                    </div>
+                                </Button>
+                            )
+                        })}
+                    </CardContent>
+                </Card>
+            )}
         </main>
     );
 }
@@ -339,14 +354,42 @@ const BookSelectionScreen = ({ onSelectBook }: { onSelectBook: (path: string, ti
 export default function HomePage() {
   const { toast } = useToast();
   const [session, setSession] = useState<StudySession | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [user, setUser] = useState<User | null>(null);
   
-  const handleSelectBook = async (pdfPath: string, title: string) => {
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+        setUser(currentUser);
+        setIsLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const handleSignIn = async () => {
+    const provider = new GoogleAuthProvider();
+    try {
+        await signInWithPopup(auth, provider);
+    } catch (error) {
+        console.error("Authentication error:", error);
+        toast({ variant: 'destructive', title: 'Sign-in Failed', description: 'Could not sign in with Google. Please try again.'})
+    }
+  }
+
+  const handleSignOut = async () => {
+    try {
+        await signOut(auth);
+    } catch (error) {
+         console.error("Sign out error:", error);
+         toast({ variant: 'destructive', title: 'Sign-out Failed' })
+    }
+  }
+
+  const handleSelectBook = async (pdfPath: string, title: string, bookId: string) => {
     setIsLoading(true);
     const pdfSource = `/${encodeURIComponent(pdfPath)}`;
     try {
         const pageCount = await getPageCount(pdfSource);
-        setSession({ pdfSource, pageCount, title });
+        setSession({ pdfSource, pageCount, title, bookId });
     } catch (e: any) {
         console.error(e);
         toast({ 
@@ -369,15 +412,15 @@ export default function HomePage() {
         <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
              <div className="flex flex-col items-center justify-center">
                 <Loader2 className="w-10 h-10 mb-3 text-primary animate-spin" />
-                <p className="text-sm text-muted-foreground">Loading your textbook...</p>
+                <p className="text-sm text-muted-foreground">Loading...</p>
              </div>
         </main>
     )
   }
 
-  if (session) {
-    return <ViewerScreen session={session} onExit={handleExit} />;
+  if (session && user) {
+    return <ViewerScreen session={session} onExit={handleExit} user={user} />;
   }
 
-  return <BookSelectionScreen onSelectBook={handleSelectBook} />;
+  return <BookSelectionScreen onSelectBook={handleSelectBook} user={user} onSignIn={handleSignIn} onSignOut={handleSignOut} />;
 }

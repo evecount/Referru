@@ -4,6 +4,12 @@ export interface FlashcardType {
   answer: string;
 }
 
+export interface StoredFlashcard extends FlashcardType {
+    id: string; // Document ID from Firestore
+    page: number;
+    createdAt: number; // Timestamp
+}
+
 export interface QuizQuestion {
   question: string;
   options: string[];
@@ -23,7 +29,7 @@ export interface TableOfContentsEntry {
 export interface Textbook {
     id: string;
     userId: string;
-    title: string;
+    title:string;
     storagePath: string; // The path in Firebase Storage
     downloadUrl: string; // The public URL to access the file
     createdAt: number; // Timestamp
