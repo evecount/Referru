@@ -2,12 +2,15 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
-import { type User, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'firebase/auth';
+import { type User, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { auth } from '@/lib/firebase';
 import { saveFlashcardsForUser, getFlashcardsForUser, getBooksForUser } from '@/lib/firestore';
@@ -25,6 +28,10 @@ import { BookUploader } from '@/components/app/book-uploader';
 import { summarizePage } from '@/ai/flows/summarize-pages-flow';
 import { suggestPapers } from '@/ai/flows/suggest-papers-flow';
 import { useLocalStorage } from '@/hooks/use-local-storage';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 
 
 type StudySession = {
@@ -187,10 +194,11 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     }
 
     const handleGenerateQuiz = async () => {
-        if (!extractedText) {
+        let textToSpeak = extractedText;
+        if (!textToSpeak) {
              const analyzedText = await handleAnalyzePage();
              if (!analyzedText) return;
-             setExtractedText(analyzedText);
+             textToSpeak = analyzedText;
         }
         setQuiz(null);
         setActiveTool('quiz');
@@ -354,6 +362,104 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     );
 }
 
+const authFormSchema = z.object({
+  email: z.string().email({ message: "Please enter a valid email address." }),
+  password: z.string().min(6, { message: "Password must be at least 6 characters long." }),
+});
+
+function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
+    const { toast } = useToast();
+    const [isLoading, setIsLoading] = useState(false);
+    
+    const form = useForm<z.infer<typeof authFormSchema>>({
+        resolver: zodResolver(authFormSchema),
+        defaultValues: { email: "", password: "" },
+    });
+
+    const handleAuthAction = async (values: z.infer<typeof authFormSchema>, action: 'signIn' | 'signUp') => {
+        setIsLoading(true);
+        try {
+            if (action === 'signUp') {
+                await createUserWithEmailAndPassword(auth, values.email, values.password);
+                toast({ title: "Account Created!", description: "You have been signed in." });
+            } else {
+                await signInWithEmailAndPassword(auth, values.email, values.password);
+                toast({ title: "Signed In", description: "Welcome back!" });
+            }
+            onAuthSuccess();
+        } catch (error: any) {
+            console.error(`${action} error:`, error);
+            const description = error.code === 'auth/email-already-in-use' ? 'An account with this email already exists.'
+                              : error.code === 'auth/invalid-credential' ? 'Invalid email or password.'
+                              : `An error occurred: ${error.message}`;
+            toast({ variant: 'destructive', title: `Sign-${action === 'signIn' ? 'in' : 'up'} Failed`, description });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <Tabs defaultValue="signin" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="signin">Sign In</TabsTrigger>
+                <TabsTrigger value="signup">Create Account</TabsTrigger>
+            </TabsList>
+            <Form {...form}>
+                <form>
+                    <TabsContent value="signin">
+                        <CardContent className="space-y-4 pt-6">
+                            <FormField control={form.control} name="email" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Email</FormLabel>
+                                    <FormControl><Input placeholder="you@example.com" {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                             <FormField control={form.control} name="password" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Password</FormLabel>
+                                    <FormControl><Input type="password" placeholder="••••••••" {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                        </CardContent>
+                        <CardFooter>
+                            <Button className="w-full" disabled={isLoading} onClick={form.handleSubmit(v => handleAuthAction(v, 'signIn'))}>
+                                {isLoading ? <Loader2 className="animate-spin"/> : <LogIn className="mr-2"/>}
+                                Sign In
+                            </Button>
+                        </CardFooter>
+                    </TabsContent>
+                    <TabsContent value="signup">
+                        <CardContent className="space-y-4 pt-6">
+                            <FormField control={form.control} name="email" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Email</FormLabel>
+                                    <FormControl><Input placeholder="you@example.com" {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                             <FormField control={form.control} name="password" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Password</FormLabel>
+                                    <FormControl><Input type="password" placeholder="••••••••" {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                        </CardContent>
+                        <CardFooter>
+                           <Button className="w-full" disabled={isLoading} onClick={form.handleSubmit(v => handleAuthAction(v, 'signUp'))}>
+                                {isLoading ? <Loader2 className="animate-spin"/> : <Mail className="mr-2"/>}
+                                Create Account
+                            </Button>
+                        </CardFooter>
+                    </TabsContent>
+                </form>
+            </Form>
+        </Tabs>
+    );
+}
+
 const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: { 
     onSelectBook: (path: string, title: string, bookId: string) => void,
     user: User | null,
@@ -389,10 +495,8 @@ const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: {
                     <Book className="text-primary h-8 w-8"/>
                     <h1 className="text-2xl font-bold font-headline text-primary">StudyGrid</h1>
                 </div>
-                {user ? (
+                {user && (
                     <Button variant="outline" onClick={onSignOut}><LogOut className="mr-2"/> Sign Out</Button>
-                ) : (
-                    <Button onClick={onSignIn}><LogIn className="mr-2" /> Sign in with Google</Button>
                 )}
             </header>
 
@@ -437,10 +541,19 @@ const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: {
                     </Card>
                 </div>
             ) : (
-                <Card className="w-full max-w-md p-8 flex flex-col items-center">
-                    <CardTitle>Welcome!</CardTitle>
-                    <CardDescription className="mt-2 mb-6">Please sign in to continue.</CardDescription>
-                    <Button onClick={onSignIn} size="lg"><LogIn className="mr-2" /> Sign in with Google</Button>
+                 <Card className="w-full max-w-md">
+                    <CardHeader className="text-center">
+                        <CardTitle>Welcome to StudyGrid!</CardTitle>
+                        <CardDescription>Sign in or create an account to continue.</CardDescription>
+                    </CardHeader>
+                    <AuthForm onAuthSuccess={() => {}} />
+                    <div className="relative my-4">
+                        <Separator />
+                        <span className="absolute left-1/2 -translate-x-1/2 -top-3 bg-background px-2 text-sm text-muted-foreground">OR</span>
+                    </div>
+                     <CardFooter>
+                        <Button variant="outline" className="w-full" onClick={onSignIn}><LogIn className="mr-2" /> Continue with Google</Button>
+                     </CardFooter>
                 </Card>
             )}
         </main>
@@ -466,9 +579,10 @@ export default function HomePage() {
     const provider = new GoogleAuthProvider();
     try {
         await signInWithPopup(auth, provider);
-    } catch (error) {
+    } catch (error: any) {
         console.error("Authentication error:", error);
-        toast({ variant: 'destructive', title: 'Sign-in Failed', description: 'Could not sign in with Google. Please try again.'})
+        const description = error.code === 'auth/popup-closed-by-user' ? 'The sign-in window was closed before completing.' : 'Could not sign in with Google. Please try again.';
+        toast({ variant: 'destructive', title: 'Sign-in Failed', description });
     }
   }
 
@@ -485,8 +599,6 @@ export default function HomePage() {
     setIsLoading(true);
     const pdfSource = pdfPath;
     try {
-        // Firebase Storage URLs must be fetched through a proxy if CORS is not configured.
-        // For simplicity, we assume public access or appropriate CORS settings.
         const pageCount = await getPageCount(pdfSource);
         setSession({ pdfSource, pageCount, title, bookId });
     } catch (e: any) {
