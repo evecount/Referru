@@ -291,7 +291,7 @@ const BookSelectionScreen = ({ onSelectBook }: { onSelectBook: (path: string, ti
                                 <div className="flex items-center gap-3">
                                    <Book className="text-primary" />
                                    <span className="font-semibold">{title}</span>
-                                d_iv>
+                                </div>
                             </Button>
                         )
                     })}
