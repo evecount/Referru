@@ -10,17 +10,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { auth } from '@/lib/firebase';
-import { saveFlashcardsForUser, getFlashcardsForUser } from '@/lib/firestore';
+import { saveFlashcardsForUser, getFlashcardsForUser, getBooksForUser } from '@/lib/firestore';
 
 import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
-import type { FlashcardType, QuizType, StoredFlashcard } from '@/types';
+import type { FlashcardType, QuizType, StoredFlashcard, Textbook } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
 import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech-flow';
 import { extractTextFromPages } from '@/lib/pdf-parser';
 import { generateFlashcardsFromPage } from '@/ai/flows/visual-flashcard-flow';
+import { BookUploader } from '@/components/app/book-uploader';
 
 
 type StudySession = {
@@ -72,6 +73,7 @@ const createTextChunks = (text: string, chunkSize = 4500): string[] => {
 
 function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit: () => void, user: User }) {
     const [currentPage, setCurrentPage] = useState(1);
+    
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -87,7 +89,8 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     const [quiz, setQuiz] = useState<QuizType | null>(null);
     
     const audioRef = useRef<HTMLAudioElement>(null);
-
+    const audioQueueRef = useRef<string[]>([]);
+    
      useEffect(() => {
         let pdfDoc: PDFDocumentProxy | null = null;
         const loadPdf = async () => {
@@ -106,14 +109,15 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
         };
         loadPdf();
         
-        // Load existing flashcards from Firestore
-        getFlashcardsForUser(user.uid, session.bookId).then(setFlashcardDepository);
-
+        // Load existing flashcards from Firestore when component mounts
+        if (user) {
+            getFlashcardsForUser(user.uid, session.bookId).then(setFlashcardDepository);
+        }
 
         return () => {
             pdfDoc?.destroy();
         }
-    }, [session.pdfSource, session.bookId, onExit, toast, user.uid]);
+    }, [session.pdfSource, session.bookId, onExit, toast, user]);
 
     const handleAnalyzePage = async (): Promise<string | null> => {
         if (!pdf) return null;
@@ -134,12 +138,17 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
     };
 
     const handleGenerateFlashcards = async () => {
+        if (!user) {
+             toast({ variant: 'destructive', title: "Sign in required", description: "You must be signed in to save flashcards." });
+             return;
+        }
         if (!extractedText || !canvasRef.current) {
-            toast({ variant: 'destructive', title: "No text or image found", description: "Please analyze the page first." });
-            return;
+             const analyzedText = await handleAnalyzePage();
+             if (!analyzedText) return;
+             setExtractedText(analyzedText);
         }
         
-        const imageDataUri = canvasRef.current.toDataURL('image/png');
+        const imageDataUri = canvasRef.current!.toDataURL('image/png');
 
         setFlashcards([]);
         setActiveTool('flashcards');
@@ -148,13 +157,17 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
         try {
             const result = await generateFlashcardsFromPage({ text: extractedText, imageDataUri });
             setFlashcards(result);
+
             if (result.length > 0) {
                  const newStoredFlashcards = result.map(fc => ({ ...fc, page: currentPage }));
                  await saveFlashcardsForUser(user.uid, session.bookId, newStoredFlashcards);
+                 
+                 // Refresh depository from Firestore to get the latest data
                  const updatedDepository = await getFlashcardsForUser(user.uid, session.bookId);
                  setFlashcardDepository(updatedDepository);
                  toast({ title: "Flashcards Saved!", description: `${result.length} new flashcards have been saved to your cloud depository.` });
             }
+
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
         } finally {
@@ -164,8 +177,9 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
 
     const handleGenerateQuiz = async () => {
         if (!extractedText) {
-             toast({ variant: 'destructive', title: "No text found", description: "Please analyze the page first." });
-             return;
+             const analyzedText = await handleAnalyzePage();
+             if (!analyzedText) return;
+             setExtractedText(analyzedText);
         }
         setQuiz(null);
         setActiveTool('quiz');
@@ -186,51 +200,79 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
         setIsSheetOpen(true);
     }
     
+    const playNextInQueue = useCallback(() => {
+        if (audioQueueRef.current.length > 0 && audioRef.current) {
+            const nextSrc = audioQueueRef.current.shift();
+            if (nextSrc) {
+                audioRef.current.src = nextSrc;
+                audioRef.current.play().catch(e => {
+                    console.error("Audio play failed", e);
+                    setLoadingState('idle');
+                });
+            }
+        } else {
+            setLoadingState('idle');
+        }
+    }, []);
+
     const handleSpeak = async () => {
         const audio = audioRef.current;
         if (!audio) return;
     
         if (loadingState === 'speaking') {
             audio.pause();
+            audioQueueRef.current = []; // Clear queue on pause
             setLoadingState('idle');
             return;
         }
     
-        if (loadingState === 'idle' && audio.src && audio.paused) {
-             audio.play().catch(e => console.error("Audio play failed", e));
-             setLoadingState('speaking');
-             return;
-        }
-        
         if (!extractedText) {
-             toast({ variant: 'destructive', title: "No text found", description: "Please analyze the page first." });
-             return;
+             const analyzedText = await handleAnalyzePage();
+             if (!analyzedText) return;
+             setExtractedText(analyzedText); // ensure state is set before proceeding
         }
     
         setLoadingState('generating');
         try {
-            const chunks = createTextChunks(extractedText);
-            const audioSrc = await textToSpeech(chunks[0]);
-            if (audioRef.current) {
-                audioRef.current.src = audioSrc;
-                audioRef.current.play().catch(e => console.error("Audio play failed", e));
+            // Use the most up-to-date text
+            const textToSpeak = extractedText || await extractTextFromPages(pdf!, currentPage, currentPage);
+            const chunks = createTextChunks(textToSpeak);
+            const audioPromises = chunks.map(chunk => textToSpeech(chunk));
+
+            // Generate first chunk and play immediately
+            const firstAudioSrc = await audioPromises.shift();
+            if (firstAudioSrc) {
+                audioQueueRef.current = []; // Clear previous queue
+                audio.src = firstAudioSrc;
                 setLoadingState('speaking');
+                audio.play().catch(e => console.error("Audio play failed", e));
+                
+                // Pre-fetch subsequent chunks
+                for (const promise of audioPromises) {
+                    promise.then(src => {
+                         if (src) audioQueueRef.current.push(src);
+                    });
+                }
+            } else {
+                 setLoadingState('idle');
             }
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
             setLoadingState('idle');
         }
     };
-
+    
     useEffect(() => {
         const audio = audioRef.current;
-        const handleAudioEnd = () => setLoadingState('idle');
+        const handleAudioEnd = () => {
+            playNextInQueue();
+        };
 
         audio?.addEventListener('ended', handleAudioEnd);
         return () => {
             audio?.removeEventListener('ended', handleAudioEnd);
         }
-    }, []);
+    }, [playNextInQueue]);
 
 
     useEffect(() => {
@@ -242,6 +284,7 @@ function ViewerScreen({ session, onExit, user }: { session: StudySession, onExit
             audioRef.current.pause();
             audioRef.current.src = '';
         }
+        audioQueueRef.current = [];
         setLoadingState('idle');
 
     }, [currentPage]);
@@ -305,45 +348,87 @@ const BookSelectionScreen = ({ onSelectBook, user, onSignIn, onSignOut }: {
     onSignIn: () => void,
     onSignOut: () => void
 }) => {
+    const [books, setBooks] = useState<Textbook[]>([]);
+    const [isLoading, setIsLoading] = useState(false);
+    const { toast } = useToast();
+
+    const fetchBooks = useCallback(async () => {
+        if (!user) return;
+        setIsLoading(true);
+        try {
+            const userBooks = await getBooksForUser(user.uid);
+            setBooks(userBooks);
+        } catch (error: any) {
+            toast({ variant: "destructive", title: "Failed to load your library", description: error.message });
+        } finally {
+            setIsLoading(false);
+        }
+    }, [user, toast]);
+
+    useEffect(() => {
+        fetchBooks();
+    }, [fetchBooks]);
+
+
      return (
         <main className="flex min-h-screen flex-col items-center p-8 bg-background">
-            <div className="w-full max-w-4xl flex justify-end">
+            <header className="w-full max-w-5xl flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                    <Book className="text-primary h-8 w-8"/>
+                    <h1 className="text-2xl font-bold font-headline text-primary">TextBook Ace</h1>
+                </div>
                 {user ? (
                     <Button variant="outline" onClick={onSignOut}><LogOut className="mr-2"/> Sign Out</Button>
                 ) : (
                     <Button onClick={onSignIn}><LogIn className="mr-2" /> Sign in with Google</Button>
                 )}
-            </div>
-            <div className="text-center my-8">
-                <h1 className="text-5xl font-bold font-headline text-primary">TextBook Ace</h1>
-                <p className="text-muted-foreground text-lg mt-2">Your AI-powered study partner.</p>
+            </header>
+
+            <div className="text-center my-12">
+                <h2 className="text-4xl font-bold">Your AI-Powered Study Partner</h2>
+                <p className="text-muted-foreground text-lg mt-2">
+                    {user ? "Select a textbook to begin your study session, or upload a new one." : "Sign in to access your library and start learning."}
+                </p>
             </div>
             
-            {user && (
-                <Card className="w-full max-w-4xl">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><Library /> Your Library</CardTitle>
-                        <CardDescription>Select a textbook to begin studying.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {availableBooks.map(bookPath => {
-                            const title = bookPath.replace('.pdf', '').replace(/_/g, ' ');
-                            const bookId = bookPath.replace('.pdf', '');
-                            return (
-                                <Button 
-                                    key={bookPath}
-                                    variant="outline"
-                                    className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
-                                    onClick={() => onSelectBook(bookPath, title, bookId)}
-                                >
-                                    <div className="flex items-center gap-3">
-                                       <Book className="text-primary" />
-                                       <span className="font-semibold">{title}</span>
-                                    </div>
-                                </Button>
-                            )
-                        })}
-                    </CardContent>
+            {user ? (
+                <div className="w-full max-w-5xl">
+                    <BookUploader user={user} onUploadSuccess={fetchBooks} />
+                    <Card className="mt-8">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2"><Library /> Your Library</CardTitle>
+                            <CardDescription>Select a textbook to begin studying.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                           {isLoading ? (
+                                <div className="flex items-center justify-center p-8 col-span-full">
+                                    <Loader2 className="animate-spin text-primary h-8 w-8" />
+                                </div>
+                           ) : books.length > 0 ? (
+                                books.map(book => (
+                                    <Button 
+                                        key={book.id}
+                                        variant="outline"
+                                        className="w-full h-auto justify-start p-4 text-left flex flex-col items-start"
+                                        onClick={() => onSelectBook(book.downloadUrl, book.title, book.id)}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                           <Book className="text-primary" />
+                                           <span className="font-semibold">{book.title}</span>
+                                        </div>
+                                    </Button>
+                                ))
+                           ) : (
+                               <p className="text-center text-muted-foreground p-8 col-span-full">Your library is empty. Upload your first textbook to get started!</p>
+                           )}
+                        </CardContent>
+                    </Card>
+                </div>
+            ) : (
+                <Card className="w-full max-w-md p-8 flex flex-col items-center">
+                    <CardTitle>Welcome!</CardTitle>
+                    <CardDescription className="mt-2 mb-6">Please sign in to continue.</CardDescription>
+                    <Button onClick={onSignIn} size="lg"><LogIn className="mr-2" /> Sign in with Google</Button>
                 </Card>
             )}
         </main>
@@ -386,8 +471,10 @@ export default function HomePage() {
 
   const handleSelectBook = async (pdfPath: string, title: string, bookId: string) => {
     setIsLoading(true);
-    const pdfSource = `/${encodeURIComponent(pdfPath)}`;
+    const pdfSource = pdfPath;
     try {
+        // Firebase Storage URLs must be fetched through a proxy if CORS is not configured.
+        // For simplicity, we assume public access or appropriate CORS settings.
         const pageCount = await getPageCount(pdfSource);
         setSession({ pdfSource, pageCount, title, bookId });
     } catch (e: any) {
@@ -395,7 +482,7 @@ export default function HomePage() {
         toast({ 
             variant: 'destructive', 
             title: `Failed to load ${title}`, 
-            description: "Please make sure the file exists in the /public directory and is a valid PDF."
+            description: "There might be a problem with the file or network access. Check CORS settings on your bucket if this persists."
         });
         setSession(null);
     } finally {
