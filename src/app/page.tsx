@@ -58,6 +58,15 @@ const availableBooks = [
     'worsecase_hermitian.pdf',
 ];
 
+// Split text into chunks that are safe for the TTS API
+const createTextChunks = (text: string, chunkSize = 4500): string[] => {
+    const chunks: string[] = [];
+    for (let i = 0; i < text.length; i += chunkSize) {
+        chunks.push(text.substring(i, i + chunkSize));
+    }
+    return chunks;
+}
+
 function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () => void }) {
     const [currentPage, setCurrentPage] = useState(1);
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -71,8 +80,10 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
     const [isPageAnalyzed, setIsPageAnalyzed] = useState(false);
     const [flashcards, setFlashcards] = useState<FlashcardType[]>([]);
     const [quiz, setQuiz] = useState<QuizType | null>(null);
-    const [audioData, setAudioData] = useState<string | null>(null);
+    
     const audioRef = useRef<HTMLAudioElement>(null);
+    const textChunksRef = useRef<string[]>([]);
+    const currentChunkIndexRef = useRef<number>(0);
 
      useEffect(() => {
         let pdfDoc: PDFDocumentProxy | null = null;
@@ -121,7 +132,6 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
             return;
         }
         
-        // Get the image data from the canvas
         const imageDataUri = canvasRef.current.toDataURL('image/png');
 
         setFlashcards([]);
@@ -130,9 +140,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
         setLoadingState('generating');
         try {
             const result = await generateFlashcardsFromPage({ text: extractedText, imageDataUri });
-            if (result.length > 0) {
-              setFlashcards(result);
-            }
+            setFlashcards(result);
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Flashcard Generation Failed", description: e.message });
         } finally {
@@ -159,11 +167,42 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
         }
     }
     
+    const playNextChunk = async () => {
+        const currentChunk = textChunksRef.current[currentChunkIndexRef.current];
+        if (!currentChunk) {
+            setLoadingState('idle');
+            return; // All chunks played
+        }
+
+        setLoadingState('generating');
+        try {
+            const audioB64 = await textToSpeech(currentChunk);
+            if (audioRef.current) {
+                audioRef.current.src = audioB64;
+                audioRef.current.play().catch(e => console.error("Audio play failed", e));
+                setLoadingState('speaking');
+                currentChunkIndexRef.current++;
+            }
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
+            setLoadingState('idle');
+        }
+    };
+
     const handleSpeak = async () => {
-        if (loadingState === 'speaking' && audioRef.current) {
-            audioRef.current.pause();
+        const audio = audioRef.current;
+        if (!audio) return;
+
+        if (loadingState === 'speaking') {
+            audio.pause();
             setLoadingState('idle');
             return;
+        }
+
+        if (loadingState === 'idle' && audio.src && audio.paused) {
+             audio.play().catch(e => console.error("Audio play failed", e));
+             setLoadingState('speaking');
+             return;
         }
         
         if (!extractedText) {
@@ -171,47 +210,42 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
              return;
         }
 
-        if (audioData && audioRef.current) {
-            audioRef.current.play();
-            setLoadingState('speaking');
-            return;
-        }
-
-        setLoadingState('generating');
-        try {
-            const audioB64 = await textToSpeech(extractedText);
-            setAudioData(audioB64);
-        } catch(e: any) {
-            toast({ variant: 'destructive', title: "Text-to-Speech Failed", description: e.message });
-            setLoadingState('idle');
-        }
+        textChunksRef.current = createTextChunks(extractedText);
+        currentChunkIndexRef.current = 0;
+        await playNextChunk();
     };
 
-    useEffect(() => {
-        if(audioData && audioRef.current) {
-            audioRef.current.src = audioData;
-            audioRef.current.play().catch(e => console.error("Audio play failed", e));
-            setLoadingState('speaking');
-        }
-    }, [audioData]);
 
     useEffect(() => {
         const audio = audioRef.current;
-        const onEnded = () => setLoadingState('idle');
-        audio?.addEventListener('ended', onEnded);
+        const handleAudioEnd = () => {
+            if (currentChunkIndexRef.current < textChunksRef.current.length) {
+                playNextChunk();
+            } else {
+                setLoadingState('idle');
+            }
+        };
+
+        audio?.addEventListener('ended', handleAudioEnd);
         return () => {
-            audio?.removeEventListener('ended', onEnded);
+            audio?.removeEventListener('ended', handleAudioEnd);
         }
-    }, []);
+    }, []); // No dependencies, we are using refs to manage state for the audio playback
+
 
     useEffect(() => {
+        // Reset state when the page changes
         setExtractedText('');
         setIsPageAnalyzed(false);
-        setAudioData(null);
-        if(loadingState === 'speaking' && audioRef.current) {
+        textChunksRef.current = [];
+        currentChunkIndexRef.current = 0;
+
+        if(audioRef.current) {
             audioRef.current.pause();
+            audioRef.current.src = '';
         }
         setLoadingState('idle');
+
     }, [currentPage]);
 
 
@@ -250,7 +284,7 @@ function ViewerScreen({ session, onExit }: { session: StudySession, onExit: () =
                     onQuiz={handleGenerateQuiz}
                     loadingState={loadingState}
                 />
-                 {audioData && <audio ref={audioRef} />}
+                 <audio ref={audioRef} />
             </main>
             
             <StudyToolsSheet
@@ -279,7 +313,6 @@ const BookSelectionScreen = ({ onSelectBook }: { onSelectBook: (path: string, ti
                 </CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {availableBooks.map(bookPath => {
-                        // Clean up the file name to be more readable
                         const title = bookPath.replace('.pdf', '').replace(/_/g, ' ');
                         return (
                             <Button 
@@ -309,7 +342,6 @@ export default function HomePage() {
   
   const handleSelectBook = async (pdfPath: string, title: string) => {
     setIsLoading(true);
-    // Construct a safe URL path, ensuring special characters are encoded.
     const pdfSource = `/${encodeURIComponent(pdfPath)}`;
     try {
         const pageCount = await getPageCount(pdfSource);

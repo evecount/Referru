@@ -41,46 +41,37 @@ const ttsFlow = ai.defineFlow(
     outputSchema: z.string(),
   },
   async (text) => {
-    // Chunk the text to avoid hitting character limits
-    const CHUNK_SIZE = 4500; // Leave a buffer
-    const chunks: string[] = [];
-    for (let i = 0; i < text.length; i += CHUNK_SIZE) {
-      chunks.push(text.substring(i, i + CHUNK_SIZE));
-    }
-
-    const audioBuffers: Buffer[] = [];
-
-    for (const chunk of chunks) {
-      const { media } = await ai.generate({
-        model: googleAI.model('gemini-2.5-flash-preview-tts'),
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Algenib' },
-            },
+    if (!text) return '';
+    
+    const { media } = await ai.generate({
+      model: googleAI.model('gemini-2.5-flash-preview-tts'),
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: 'Algenib' },
           },
         },
-        prompt: chunk,
-      });
+      },
+      prompt: text,
+    });
 
-      if (!media) {
-        throw new Error('TTS service failed to return audio for a chunk.');
-      }
-
-      const audioBuffer = Buffer.from(
-        media.url.substring(media.url.indexOf(',') + 1),
-        'base64'
-      );
-      audioBuffers.push(audioBuffer);
+    if (!media) {
+      throw new Error('TTS service failed to return audio for a chunk.');
     }
 
-    const combinedPcm = Buffer.concat(audioBuffers);
-    const wavData = await toWav(combinedPcm);
+    const audioBuffer = Buffer.from(
+      media.url.substring(media.url.indexOf(',') + 1),
+      'base64'
+    );
+
+    const wavData = await toWav(audioBuffer);
     return 'data:audio/wav;base64,' + wavData;
   }
 );
 
 export async function textToSpeech(text: string): Promise<string> {
+  // The flow now handles a single chunk of text.
+  // The frontend will be responsible for chunking and streaming.
   return ttsFlow(text);
 }
