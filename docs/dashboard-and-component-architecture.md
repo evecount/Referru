@@ -20,43 +20,70 @@ Regardless of user type, these components provide the "Salesforce" feel and ensu
 
 ### **2. User Type Specific Needs**
 
-#### **A. US (Referru Admin / Platform Owners)**
+#### **A. US (Referru Admin / Platform Owners) - "The Gatekeeper"**
 
 Your job is **Marketplace Integrity**. You are the "Judge" and the "Acquirer."
 
-* **Vetting Queue:** A list of "Professional Partner" applications. You need a "Compare" view (Application Data vs. LinkedIn URL).
-* **Dispute Resolver:** A UI to step into a Lead record if a Brand and Partner disagree on a sale.
-* **Revenue Overview:** A "Meta-Dashboard" showing platform-wide volume, transaction fees earned, and total value moving through the wallets.
-* **Acquisition Pipeline:** Tracking for "Brand Leads"—companies you are currently pitching to join Referru.
+*   **Vetting Queue (Partner Approval):**
+    *   **The "Applicant Card":** Shows the Partner's LinkedIn profile, their industry, and their "Referral Strategy" description.
+    *   **The Trust Score Toggle:** A slider from 1–5 where you rank their quality.
+    *   **The "Approve" Button:** Triggers a **Firebase Cloud Function** that updates their role and sends an automated "Welcome to the Pro Tier" email.
+*   **Campaign Manager (Brand Setup):**
+    *   **The Rule Setter:** You define the $10/$200 split for a specific brand.
+    *   **The "Pro-Only" Flag:** A toggle to decide if a campaign is open to everyone or only your top-tier vetted partners.
+*   **Dispute Resolver (The Fintech Safety Net):**
+    *   A list of "Flagged" leads. If a Salesperson says "the appointment never happened" but the Partner says it did, you see the internal chat log and make the final call on the $10.
 
-#### **B. BUSINESSES (The Brands)**
+#### **B. BUSINESSES (The Brands) - "The Corporate View"**
 
 Their goal is **Scalable ROI**. They want to see revenue, not "clicks."
 
-* **Campaign Builder:** A wizard to set the "Rules" (e.g., $10 per appointment, $200 per sale).
-* **Sales Team Management:** A sub-view to invite and manage their own internal salespeople.
-* **Conversion Approval:** A feed where they (or their sales team) mark leads as "Sold" to trigger the $200 payout.
-* **ROI Calculator:** Real-time reporting showing "Total Payouts" vs. "Total Revenue Generated."
+*   **ROI Tracker:** A graph showing "Money Spent on Referru" vs. "Revenue Generated."
+*   **The Sales Leaderboard:** Seeing which of their internal salespeople are closing the most "Referru" leads.
+*   **Campaign Builder:** A wizard to set the "Rules" (e.g., $10 per appointment, $200 per sale).
+*   **Sales Team Management:** A sub-view to invite and manage their own internal salespeople.
+*   **Conversion Approval:** A feed where they (or their sales team) mark leads as "Sold" to trigger the $200 payout.
 
-#### **C. PARTNERS / REFERRERS (The "Aunts" & Professionals)**
+#### **C. PARTNERS / REFERRERS (The "Aunts" & Professionals) - "The Aunt's Toolbox"**
 
 Their goal is **Passive/Active Income** and **Trust**.
 
-* **The Triple-Gate Onboarding:**
-    1. **Quiz Module:** Interactive component to prove brand knowledge.
-    2. **Professional App:** File upload for credentials/LinkedIn.
-    3. **Loyalty Verification:** A "Check my Email" button to scan for past purchases.
-* **The Referral Toolbox:** Clean cards for each brand they are approved for, containing their unique "Deep Link" and shareable professional blurbs.
-* **The "Dividend" Tracker:** A special section of the wallet that shows recurring bonuses from their "Advocate" status.
-* **Lead Journey Map:** A visual timeline for every person they referred, so they know exactly where their $200 is in the pipeline.
+*   **The Share Center:** A clean UI to copy links or QR codes for different brands.
+*   **The Ledger:** A simple list showing:
+    *   *John D.* -> **Status:** Claimed ($10 Pending)
+    *   *Sarah K.* -> **Status:** Sold ($200 Earned)
+*   **The "Nudge" Feature:** A button to send a pre-written text to their referral: *"Hey Sarah, just checking if the Solar guy reached out yet!"*
+*   **The Triple-Gate Onboarding:**
+    1.  **Quiz Module:** Interactive component to prove brand knowledge.
+    2.  **Professional App:** File upload for credentials/LinkedIn.
+    3.  **Loyalty Verification:** A "Check my Email" button to scan for past purchases.
+*   **Lead Journey Map:** A visual timeline for every person they referred, so they know exactly where their $200 is in the pipeline.
+
+#### **D. The Salesperson Dashboard: "The Lead Feed"**
+
+*   **The Blind Marketplace:** They see a list of available leads with "Intent Scores" (e.g., "Customer is 90% ready to buy").
+*   **The Paywall:** A "Unlock Contact" button. Clicking this triggers the $10 ledger entry.
+*   **The Outcome Toggle:** A simple "Did you meet?" Yes/No.
 
 ---
 
-### **3. The Use-Case Scenarios (The Living Memory)**
+### **Firebase Security Rules Vetting Logic**
 
-| Scenario | What Happens in the UI? |
-| --- | --- |
-| **Partner Refers a Lead** | Partner sees a new entry in "My Referrals" with status `Pending`. |
-| **Salesperson Claims Lead** | Salesperson's dashboard updates; they see the $10 "Liability" added. Lead info is revealed. |
-| **Appointment Happens** | Salesperson clicks "Appointment Complete." Partner's wallet shows +$10 in `Pending`. |
-| **Sale is Closed** | Salesperson clicks "Mark as Sold." Firebase Cloud Function splits the logic: Brand pays $200, Partner gets $200 + potential Dividend. |
+```javascript
+// The "Vetting" Logic for Firebase
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      // Only Admins can change the 'vettingStatus' status
+      allow update: if request.auth.token.admin == true; // Requires custom claims for 'admin'
+      // Users can read their own vetting status
+      allow read: if request.auth.uid == userId;
+    }
+    
+    match /leads/{leadId} {
+      // Only Vetted Partners can CREATE leads
+      allow create: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.vettingStatus == 'approved';
+    }
+  }
+}
+```
