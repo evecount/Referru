@@ -1,24 +1,24 @@
 
 'use client';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound, BrainCircuit } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
-import { type User, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
+import { type User } from 'firebase/auth';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import Link from 'next/link';
-import { collection, addDoc, getDocs, query, orderBy, where } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy, where, doc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { useUser, useFirestore, useAuth } from '@/firebase';
+import { useUser, useFirestore, useAuth, useDoc } from '@/firebase';
 
 import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
-import type { FlashcardType, QuizType, StoredFlashcard, Textbook, PaperSuggestion, Connection } from '@/types';
+import type { FlashcardType, QuizType, StoredFlashcard, Textbook, PaperSuggestion, Connection, UserProfile } from '@/types';
 import { StudyToolbar } from '@/components/app/study-toolbar';
 import { StudyToolsSheet } from '@/components/app/study-tools-sheet';
 import { generateQuiz } from '@/ai/flows/quiz-flow';
@@ -34,7 +34,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { findConnections } from '@/ai/flows/find-connections-flow';
-
+import { initiateEmailSignIn, initiateEmailSignUp } from '@/firebase/non-blocking-login';
+import { PartnerGate } from '@/components/app/partner-gate';
 
 type StudySession = {
   pdfSource: string;
@@ -217,7 +218,7 @@ function ViewerScreen({ session, onExit, user, library }: { session: StudySessio
         setQuiz(null);
         setConnections([]);
         setActiveTool('quiz');
-        setIsSheetOpen(true);
+setIsSheetOpen(true);
         setLoadingState('generating');
         try {
             const result = await generateQuiz(textToUse);
@@ -414,45 +415,47 @@ function ViewerScreen({ session, onExit, user, library }: { session: StudySessio
 const authFormSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email address." }),
   password: z.string().min(6, { message: "Password must be at least 6 characters long." }),
+  name: z.string().min(2, { message: "Please enter your name." }),
 });
 
 function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
+    const [isSigningIn, setIsSigningIn] = useState(true);
     const auth = useAuth();
     
     const form = useForm<z.infer<typeof authFormSchema>>({
         resolver: zodResolver(authFormSchema),
-        defaultValues: { email: "", password: "" },
+        defaultValues: { email: "", password: "", name: "" },
     });
-
-    const handleAuthAction = async (values: z.infer<typeof authFormSchema>, action: 'signIn' | 'signUp') => {
+    
+    const handleAuthAction = async (values: z.infer<typeof authFormSchema>) => {
         setIsLoading(true);
-        try {
-            if (action === 'signUp') {
-                await createUserWithEmailAndPassword(auth, values.email, values.password);
-                toast({ title: "Account Created!", description: "You have been signed in." });
-            } else {
-                await signInWithEmailAndPassword(auth, values.email, values.password);
-                toast({ title: "Signed In", description: "Welcome back!" });
-            }
-            onAuthSuccess();
-        } catch (error: any) {
-            console.error(`${action} error:`, error);
-            const description = error.code === 'auth/email-already-in-use' ? 'An account with this email already exists.'
-                              : error.code === 'auth/invalid-credential' ? 'Invalid email or password.'
-                              : `An error occurred: ${error.message}`;
-            toast({ variant: 'destructive', title: `Sign-${action === 'signIn' ? 'in' : 'up'} Failed`, description });
-        } finally {
-            setIsLoading(false);
+        if (isSigningIn) {
+            // Sign In
+            initiateEmailSignIn(auth, values.email, values.password);
+            // Non-blocking, so we don't handle success/error here directly
+        } else {
+            // Sign Up
+            initiateEmailSignUp(auth, values.email, values.password, values.name);
         }
+        // Note: The parent component's onAuthStateChanged will handle the UI update.
+        // We can add a toast, but the actual re-render is handled by the auth state listener.
+        toast({ title: "Processing...", description: `Attempting to ${isSigningIn ? 'sign you in' : 'create your account'}.`});
+        
+        // We don't set loading to false here in a non-blocking model,
+        // as the UI change will be triggered by the global auth state change.
+        // If the component unmounts, it's fine. If it stays, an external
+        // indicator should show progress. For simplicity here, we'll just stop the spinner.
+        setTimeout(() => setIsLoading(false), 2000); // Simulate processing
     };
 
+
     return (
-        <Tabs defaultValue="signin" className="w-full">
+        <Tabs defaultValue="signin" className="w-full" onValueChange={(val) => setIsSigningIn(val === 'signin')}>
             <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="signin">Sign In</TabsTrigger>
-                <TabsTrigger value="signup">Create Account</TabsTrigger>
+                <TabsTrigger value="signup">Join Program</TabsTrigger>
             </TabsList>
             <Form {...form}>
                 <form>
@@ -474,7 +477,7 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
                             )} />
                         </CardContent>
                         <CardFooter>
-                            <Button className="w-full" disabled={isLoading} onClick={form.handleSubmit(v => handleAuthAction(v, 'signIn'))}>
+                            <Button className="w-full" disabled={isLoading} onClick={form.handleSubmit(handleAuthAction)}>
                                 {isLoading ? <Loader2 className="animate-spin"/> : <LogIn className="mr-2"/>}
                                 Sign In
                             </Button>
@@ -482,6 +485,13 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
                     </TabsContent>
                     <TabsContent value="signup">
                         <CardContent className="space-y-4 pt-6">
+                             <FormField control={form.control} name="name" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Full Name</FormLabel>
+                                    <FormControl><Input placeholder="Jane Doe" {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
                             <FormField control={form.control} name="email" render={({ field }) => (
                                 <FormItem>
                                     <FormLabel>Email</FormLabel>
@@ -498,7 +508,7 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
                             )} />
                         </CardContent>
                         <CardFooter>
-                           <Button className="w-full" disabled={isLoading} onClick={form.handleSubmit(v => handleAuthAction(v, 'signUp'))}>
+                           <Button className="w-full" disabled={isLoading} onClick={form.handleSubmit(handleAuthAction)}>
                                 {isLoading ? <Loader2 className="animate-spin"/> : <Mail className="mr-2"/>}
                                 Create Account
                             </Button>
@@ -520,6 +530,11 @@ const BookSelectionScreen = ({ onSelectBook, onSignIn, onSignOut }: {
     const [isLoading, setIsLoading] = useState(true);
     const firestore = useFirestore();
     const { toast } = useToast();
+    
+    // Get the user profile document
+    const userDocRef = user ? doc(firestore, 'users', user.uid) : null;
+    const { data: userProfile, isLoading: isProfileLoading } = useDoc<UserProfile>(userDocRef);
+
 
     const fetchBooks = useCallback(async (uid: string) => {
         if (!firestore) return;
@@ -564,72 +579,68 @@ const BookSelectionScreen = ({ onSelectBook, onSignIn, onSignOut }: {
             <div className="text-center my-12">
                 <h2 className="text-4xl font-bold">Your Performance-Based Referral Platform</h2>
                 <p className="text-muted-foreground text-lg mt-2">
-                    {user ? "Manage your referrals or upload training materials." : "Sign in to access your dashboard."}
+                    {user ? `Welcome, ${user.displayName || 'Partner'}!` : "Sign in to join the Partner Program."}
                 </p>
             </div>
             
-            {isUserLoading ? (
+            {(isUserLoading || isProfileLoading) ? (
                 <div className="flex items-center justify-center p-8 col-span-full">
                     <Loader2 className="animate-spin text-primary h-8 w-8" />
                 </div>
-            ) : user ? (
+            ) : user && userProfile ? (
                 <div className="w-full max-w-5xl">
-                    <BookUploader user={user} onUploadSuccess={() => fetchBooks(user.uid)} />
-                    <Card className="mt-8">
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><Library /> Training Materials</CardTitle>
-                            <CardDescription>Select a document to review.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                           {isLoading ? (
-                                <div className="flex items-center justify-center p-8 col-span-full">
-                                    <Loader2 className="animate-spin text-primary h-8 w-8" />
-                                </div>
-                           ) : books.length > 0 ? (
-                                books.map(book => (
-                                    <Card key={book.id} className="flex flex-col">
-                                        <CardContent className="p-4 flex-grow flex items-start gap-3">
-                                            <Book className="text-primary mt-1" />
-                                            <span className="font-semibold">{book.title}</span>
-                                        </CardContent>
-                                        <CardFooter className="p-2 border-t flex gap-2">
-                                            <Button 
-                                                variant="secondary"
-                                                className="w-full"
-                                                onClick={() => onSelectBook(book)}
-                                            >
-                                                Study
-                                            </Button>
-                                            <Link href={`/grid/${book.id}`} className="w-full">
-                                                <Button variant="outline" className="w-full">
-                                                    <BrainCircuit />
-                                                    Grid
+                    <PartnerGate userProfile={userProfile}>
+                        {/* This content is shown only to approved partners */}
+                        <BookUploader user={user} onUploadSuccess={() => fetchBooks(user.uid)} />
+                        <Card className="mt-8">
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><Library /> Training Materials</CardTitle>
+                                <CardDescription>Select a document to review.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {isLoading ? (
+                                    <div className="flex items-center justify-center p-8 col-span-full">
+                                        <Loader2 className="animate-spin text-primary h-8 w-8" />
+                                    </div>
+                            ) : books.length > 0 ? (
+                                    books.map(book => (
+                                        <Card key={book.id} className="flex flex-col">
+                                            <CardContent className="p-4 flex-grow flex items-start gap-3">
+                                                <Book className="text-primary mt-1" />
+                                                <span className="font-semibold">{book.title}</span>
+                                            </CardContent>
+                                            <CardFooter className="p-2 border-t flex gap-2">
+                                                <Button 
+                                                    variant="secondary"
+                                                    className="w-full"
+                                                    onClick={() => onSelectBook(book)}
+                                                >
+                                                    Study
                                                 </Button>
-                                            </Link>
-                                        </CardFooter>
-                                    </Card>
-                                ))
-                           ) : (
-                               <p className="text-center text-muted-foreground p-8 col-span-full">Your library is empty. Upload your first training document to get started!</p>
-                           )}
-                        </CardContent>
-                    </Card>
+                                                <Link href={`/grid/${book.id}`} className="w-full">
+                                                    <Button variant="outline" className="w-full">
+                                                        <BrainCircuit />
+                                                        Grid
+                                                    </Button>
+                                                </Link>
+                                            </CardFooter>
+                                        </Card>
+                                    ))
+                            ) : (
+                                <p className="text-center text-muted-foreground p-8 col-span-full">Your library is empty. Upload your first training document to get started!</p>
+                            )}
+                            </CardContent>
+                        </Card>
+                    </PartnerGate>
                 </div>
             ) : (
                  <Card className="w-full max-w-md">
                     <CardHeader className="text-center">
-                        <CardTitle>Welcome to REFERRU</CardTitle>
-                        <CardDescription>Sign in or create an account to continue.</CardDescription>
+                        <CardTitle>Join the Referru Partner Program</CardTitle>
+                        <CardDescription>Sign in or create an account to get started.</CardDescription>
                     </CardHeader>
                     <AuthForm onAuthSuccess={() => {}} />
-                    <div className="relative my-4">
-                        <Separator />
-                        <span className="absolute left-1/2 -translate-x-1/2 -top-3 bg-background px-2 text-sm text-muted-foreground">OR</span>
-                    </div>
-                     <CardFooter>
-                        <Button variant="outline" className="w-full" onClick={onSignIn}><LogIn className="mr-2" /> Continue with Google</Button>
-                     </CardFooter>
-                </Card>
+                 </Card>
             )}
         </main>
     );
@@ -643,21 +654,13 @@ export default function HomePage() {
   const auth = useAuth();
   
   const handleSignIn = async () => {
-    if (!auth) return;
-    const provider = new GoogleAuthProvider();
-    try {
-        await signInWithPopup(auth, provider);
-    } catch (error: any) {
-        console.error("Authentication error:", error);
-        const description = error.code === 'auth/popup-closed-by-user' ? 'The sign-in window was closed before completing.' : 'Could not sign in with Google. Please try again.';
-        toast({ variant: 'destructive', title: 'Sign-in Failed', description });
-    }
+    // This is now handled by the AuthForm
   }
 
   const handleSignOut = async () => {
     if (!auth) return;
     try {
-        await signOut(auth);
+        await auth.signOut();
     } catch (error) {
          console.error("Sign out error:", error);
          toast({ variant: 'destructive', title: 'Sign-out Failed' })

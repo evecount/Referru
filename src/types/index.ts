@@ -48,3 +48,23 @@ export interface Connection {
     title: string;
     reason: string;
 }
+
+export interface UserProfile {
+    id: string;
+    role: 'brand' | 'sales' | 'partner';
+    email: string;
+    name: string;
+    quizScore?: number;
+    vettingStatus: 'pending' | 'approved' | 'denied';
+    isPastCustomer?: boolean;
+    tier?: 'community' | 'pro' | 'advocate';
+    brandId?: string;
+}
+
+export interface PartnerApplication {
+    id: string;
+    userId: string;
+    professionalCredentials: string;
+    status: 'pending' | 'approved' | 'rejected';
+    createdAt: number;
+}
