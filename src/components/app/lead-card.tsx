@@ -21,14 +21,15 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
 
-    const handleClaim = async () => {
+    // This function will eventually call the `processLeadClaim` Cloud Function
+    const handleClaim = () => {
         setIsLoading(true);
+        
         // In a real implementation, you would call the Cloud Function here.
         // For example: const claimLead = httpsCallable(functions, 'processLeadClaim');
         // await claimLead({ leadId: lead.id });
         
         // For now, we simulate the outcome of that function by updating the doc directly.
-        // This will be replaced once the backend functions are deployed.
         const leadRef = doc(firestore, 'leads', lead.id);
         const updatedData = {
             status: 'claimed' as const,
@@ -48,11 +49,9 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
         // The UI will update via the real-time listener, no need to setIsLoading(false)
     };
 
+    // This function will eventually call `processAppointmentMet` or `processSaleSuccess`
     const handleStatusUpdate = (newStatus: 'appt_met' | 'sold' | 'rejected') => {
         setIsLoading(true);
-        // This would also call a specific Cloud Function in a real implementation
-        // e.g. processAppointmentMet({ leadId: lead.id })
-
         const leadRef = doc(firestore, 'leads', lead.id);
         const updatedData = {
             status: newStatus,
@@ -62,11 +61,27 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
             ]
         };
         updateDocumentNonBlocking(leadRef, updatedData);
+        
+        let toastTitle = "Lead Updated";
+        let toastDescription = `Lead status has been changed to ${newStatus}.`;
+
+        if (newStatus === 'sold') {
+            toastTitle = "Sale Confirmed!";
+            toastDescription = "The $200 commission has been processed.";
+        } else if (newStatus === 'appt_met') {
+            toastTitle = "Appointment Met!";
+            toastDescription = "The $10 lead fee has been processed.";
+        }
+
         toast({
-            title: "Lead Updated",
-            description: `Lead status has been changed to ${newStatus}. The partner's wallet will be updated.`
+            title: toastTitle,
+            description: toastDescription,
         });
-        setIsLoading(false); // Re-enable buttons after update
+
+        // Don't set loading to false if sold, as the component might unmount or change view
+        if (newStatus !== 'sold') {
+            setIsLoading(false);
+        }
     }
 
     if (view === 'unclaimed') {
@@ -84,6 +99,11 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
                  <CardContent className="space-y-3">
                     {lead.publicData.quizScore && <div className="flex items-center gap-2"><UserCheck className="text-primary"/> <span>Lead Quiz Score: <strong>{lead.publicData.quizScore}%</strong></span></div>}
                     {lead.publicData.partnerNotes && <div className="flex items-start gap-2"><FileText className="text-primary mt-1"/> <p className="text-sm text-muted-foreground italic">"{lead.publicData.partnerNotes}"</p></div>}
+                    
+                    <div className="text-center py-2 filter blur-sm select-none">
+                      <p className="text-lg font-bold text-muted-foreground/50">Contact Locked</p>
+                    </div>
+
                 </CardContent>
                 <CardFooter>
                     <Button className="w-full" onClick={handleClaim} disabled={isLoading}>
@@ -104,7 +124,11 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
                         <CardTitle>{lead.protectedData.firstName} {lead.protectedData.lastName}</CardTitle>
                         <CardDescription>Interested in {lead.publicData.interests?.join(', ')}</CardDescription>
                     </div>
-                    <Badge variant={lead.status === 'sold' ? 'default' : (lead.status === 'rejected' ? 'destructive' : 'secondary')}>{lead.status}</Badge>
+                    <Badge variant={lead.status === 'sold' ? 'default' : (lead.status === 'rejected' ? 'destructive' : 'secondary')}
+                           className={lead.status === 'sold' ? 'bg-green-600' : ''}
+                    >
+                        {lead.status}
+                    </Badge>
                 </div>
             </CardHeader>
             <CardContent className="space-y-4">

@@ -17,10 +17,10 @@ interface SalesDashboardProps {
 
 export function SalesDashboard({ userProfile }: SalesDashboardProps) {
   const firestore = useFirestore();
-  const leadsCollectionRef = collection(firestore, 'leads');
+  const leadsCollectionRef = useMemoFirebase(() => collection(firestore, 'leads'), [firestore]);
 
   const unclaimedLeadsQuery = useMemoFirebase(() => {
-    if (!userProfile?.brandId) return null;
+    if (!userProfile?.brandId || !leadsCollectionRef) return null;
     return query(
         leadsCollectionRef, 
         where('status', '==', 'submitted'),
@@ -29,6 +29,7 @@ export function SalesDashboard({ userProfile }: SalesDashboardProps) {
   }, [leadsCollectionRef, userProfile?.brandId]);
 
   const claimedLeadsQuery = useMemoFirebase(() => {
+    if (!leadsCollectionRef) return null;
     return query(
         leadsCollectionRef, 
         where('ids.salespersonId', '==', userProfile.id)
@@ -47,8 +48,8 @@ export function SalesDashboard({ userProfile }: SalesDashboardProps) {
 
       <Tabs defaultValue="new">
         <TabsList>
-            <TabsTrigger value="new">New Opportunities</TabsTrigger>
-            <TabsTrigger value="pipeline">My Pipeline</TabsTrigger>
+            <TabsTrigger value="new">New Opportunities ({unclaimedLeads?.length || 0})</TabsTrigger>
+            <TabsTrigger value="pipeline">My Pipeline ({claimedLeads?.length || 0})</TabsTrigger>
         </TabsList>
         <TabsContent value="new">
             <Card>

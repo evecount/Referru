@@ -581,7 +581,7 @@ const BookSelectionScreen = ({ onSelectBook }: {
                     <PartnerGate userProfile={userProfile}>
                         {/* This content is shown only to approved partners */}
                         <Tabs defaultValue="campaigns" className="w-full">
-                             <TabsList className="mb-4">
+                             <TabsList className="grid w-full grid-cols-2">
                                 <TabsTrigger value="campaigns">Campaigns</TabsTrigger>
                                 <TabsTrigger value="wallet">Wallet</TabsTrigger>
                              </TabsList>
