@@ -47,7 +47,7 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
         setIsLoading(true);
         const leadRef = doc(firestore, 'leads', lead.id);
 
-        let finalStatus = lead.status;
+        let finalStatus: Lead['status'] = lead.status;
         if(newStatus === 'appt_met' && lead.status === 'claimed') finalStatus = 'appt_met';
         if(newStatus === 'sold' && (lead.status === 'claimed' || lead.status === 'appt_met')) finalStatus = 'sold';
         if(newStatus === 'rejected') finalStatus = 'rejected';
@@ -95,14 +95,14 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
 
     // Claimed view
     return (
-         <Card className={lead.status === 'sold' ? 'border-green-500' : ''}>
+         <Card className={lead.status === 'sold' ? 'border-green-500 bg-green-500/5' : (lead.status === 'rejected' ? 'border-destructive/50 bg-destructive/5' : '')}>
             <CardHeader>
                 <div className="flex justify-between items-start">
                     <div>
                         <CardTitle>{lead.protectedData.firstName} {lead.protectedData.lastName}</CardTitle>
                         <CardDescription>Interested in {lead.publicData.interests?.join(', ')}</CardDescription>
                     </div>
-                    <Badge variant={lead.status === 'sold' ? 'default' : 'outline'}>{lead.status}</Badge>
+                    <Badge variant={lead.status === 'sold' ? 'default' : (lead.status === 'rejected' ? 'destructive' : 'outline')}>{lead.status}</Badge>
                 </div>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -139,6 +139,11 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
                         <X className="mr-1" /> Not a Fit / Reject
                     </Button>
                 )}
+                 {lead.status === 'rejected' && (
+                     <div className="text-red-600 font-semibold flex items-center gap-2">
+                        <X /> Lead Rejected
+                    </div>
+                 )}
             </CardFooter>
         </Card>
     );
