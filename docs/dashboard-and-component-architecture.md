@@ -1,6 +1,6 @@
 # Referru Dashboard & Component Architecture ("Fintech Ethos")
 
-To rebuild Referru with the new "Fintech Ethos," we need a structure that supports **multi-tenancy**. This means the app "feels" like a different product depending on who logs in. This architecture prioritizes role-based logic and the "Digital Wallet" concept shared across components.
+This document outlines the architecture for Referru's multi-tenant dashboards, designed to provide a unique experience for each user role while sharing a common design system and data source.
 
 ---
 
@@ -33,7 +33,7 @@ This structure ensures that the **Brand**, **Sales**, and **Partner** dashboards
 **Why This Structure Matters:**
 
 *   **Atomic Design:** By putting the `LeadCard` in a shared `/components/leads` folder, we can pass a `view` prop (e.g., `<LeadCard view="sales" />`). The card then knows to show the "Claim" button instead of the "Earnings" summary.
-*   **Vetting as the Gatekeeper:** The `/admin` folder is where you (the Us) manage **Marketplace Integrity**. No Partner can access the `/(dashboards)/partner` route until their `user.vettingStatus` flag is `true` in Firestore.
+*   **Vetting as the Gatekeeper:** The `/(dashboards)/*` routes are where we manage **Marketplace Integrity**. No Partner can access the `/(dashboards)/partner` route until their `user.vettingStatus` flag is `approved` in Firestore.
 
 ---
 
@@ -41,17 +41,17 @@ This structure ensures that the **Brand**, **Sales**, and **Partner** dashboards
 
 #### **A. The Admin Dashboard: "The Gatekeeper"**
 
-Your job is **Marketplace Integrity**. You are the "Judge" and the "Acquirer."
+The admin's job is **Marketplace Integrity**. They are the "Judge" and the "Acquirer."
 
 *   **Vetting Queue (Partner Approval):**
     *   **The "Applicant Card":** Shows the Partner's LinkedIn profile, their industry, and their "Referral Strategy" description.
-    *   **The Trust Score Toggle:** A slider from 1–5 where you rank their quality.
+    *   **The Trust Score Toggle:** A slider from 1–5 where the admin ranks their quality.
     *   **The "Approve" Button:** Triggers a **Firebase Cloud Function** that updates their role and sends an automated "Welcome to the Pro Tier" email.
 *   **Campaign Manager (Brand Setup):**
-    *   **The Rule Setter:** You define the $10/$200 split for a specific brand.
-    *   **The "Pro-Only" Flag:** A toggle to decide if a campaign is open to everyone or only your top-tier vetted partners.
+    *   **The Rule Setter:** An interface to define the $10/$200 split for a specific brand.
+    *   **The "Pro-Only" Flag:** A toggle to decide if a campaign is open to everyone or only top-tier vetted partners.
 *   **Dispute Resolver (The Fintech Safety Net):**
-    *   A list of "Flagged" leads. If a Salesperson says "the appointment never happened" but the Partner says it did, you see the internal chat log and make the final call on the $10.
+    *   A list of "Flagged" leads. If a Salesperson says "the appointment never happened" but the Partner says it did, the admin sees the internal chat log and makes the final call on the $10.
 
 #### **B. The Partner Dashboard: "The Earnings Engine"**
 
@@ -65,17 +65,23 @@ Their goal is **Passive/Active Income** and **Trust**.
     *   *John D.* -> **Status:** Claimed ($10 Pending)
     *   *Sarah K.* -> **Status:** Sold ($200 Earned)
 *   **The "Nudge" Feature:** A button to send a pre-written text to their referral: *"Hey Sarah, just checking if the Solar guy reached out yet!"*
-*   **Lead Journey Map:** A visual timeline for every person they referred, so they know exactly where their $200 is in the pipeline.
 
 #### **C. The Salesperson Dashboard: "The Opportunity Marketplace"**
 
-*   **The Lead Feed:** A marketplace of high-intent leads. They see the "Quiz Results" (John Doe scored 95% on Solar knowledge) but no contact info.
-*   **The Claimed Queue:** Their personal CRM. Once they pay the $10 "Mental Commitment," the phone/email is revealed here.
-*   **The Status Toggle:** Big, clear buttons for "Appointment Met" (Triggers Partner's $10) and "Closed Sale" (Triggers Partner's $200).
-*   **The Blind Marketplace:** They see a list of available leads with "Intent Scores" (e.g., "Customer is 90% ready to buy").
-*   **The Paywall:** A "Unlock Contact" button. Clicking this triggers the $10 ledger entry.
-*   **The Outcome Toggle:** A simple "Did you meet?" Yes/No.
+The salesperson needs to see the lead as a valuable asset they are "buying" for $10.
 
+*   **The Lead Feed (The Marketplace):**
+    *   **The "Blind" Lead Card (Before Claiming):** Focuses on **Intent Score** and **Context**.
+        *   **Header:** "High-Intent Referral for [Brand Name]"
+        *   **Intent Snapshot:** Quiz Score, Referrer Tier (e.g., "Vetted Pro"), Submission Date.
+        *   **Context Blurb:** A summary from the Partner.
+        *   **Locked Data:** Phone and Email are blurred or show a padlock icon.
+        *   **Action Button:** **"Claim Lead & Reveal Info ($10 Fee)"** with micro-copy explaining the commitment.
+    *   **The "Active" Lead Card (After Claiming):**
+        *   **The Reveal:** Contact details appear instantly.
+        *   **CRM Actions:** Buttons to "Set Appointment," **"Appointment Met"** (triggers $10 fee), and **"Mark as Sold"** (triggers $200 commission).
+*   **The Claimed Queue:** Their personal CRM of active leads they are working.
+*   **The "Liability" Ledger:** A summary view showing their current financial commitments (e.g., "Active Leads: 5", "Pending Lead Fees: $50.00").
 
 #### **D. The Brand Dashboard: "The Profit Center"**
 
@@ -89,7 +95,7 @@ Their goal is **Scalable ROI**. They want to see revenue, not "clicks."
 
 ---
 
-### **Firebase Security Rules Vetting Logic**
+### **3. Firebase Security Rules & Vetting Logic**
 
 ```javascript
 // The "Vetting" Logic for Firebase
@@ -97,7 +103,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{userId} {
       // Only Admins can change the 'vettingStatus' status
-      allow update: if request.auth.token.admin == true; // Requires custom claims for 'admin'
+      // This will require setting a custom claim 'admin: true' on the admin user's token
+      allow update: if request.auth.token.admin == true;
       // Users can read their own vetting status
       allow read: if request.auth.uid == userId;
     }
