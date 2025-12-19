@@ -17,11 +17,15 @@ export function initiateEmailSignUp(authInstance: Auth, email: string, password:
       const user = userCredential.user;
       return updateProfile(user, { displayName: name }).then(() => {
         const userDocRef = doc(getFirestore(authInstance.app), 'users', user.uid);
+        
+        // Determine role based on email for testing purposes
+        const role = email === 'admin@example.com' ? 'admin' : 'partner';
+        
         const userData = {
           id: user.uid,
           name: name,
           email: user.email,
-          role: 'partner', // Default role on sign-up
+          role: role,
           vettingStatus: 'new', // New users have not applied yet.
           createdAt: Date.now(),
         };
