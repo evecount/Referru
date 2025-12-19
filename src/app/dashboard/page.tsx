@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogOut, Mail, KeyRound, BrainCircuit } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound, BrainCircuit } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { type User } from 'firebase/auth';
 import { useForm } from 'react-hook-form';
