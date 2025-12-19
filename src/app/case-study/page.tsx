@@ -33,7 +33,7 @@ export default function CaseStudyPage() {
             <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
               <h2 className="text-3xl font-bold tracking-tighter sm:text-5xl font-headline">The Architectural Difference</h2>
               <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed">
-                You’re right to see the comparison to Groupon—but our "one token" referral model is much more robust. By linking every lead to a vetted professional identity, we've created a high-trust, high-margin marketplace that Groupon’s anonymous model could never sustain. Our platform is built on an entirely different foundation: accountability, not anonymity.
+                You’re right to see the comparison to Groupon—but our "one token" referral model is much more robust. By linking every lead to a vetted professional identity, we’ve created a high-trust, high-margin marketplace that Groupon’s anonymous model could never sustain.
               </p>
             </div>
             <Card>
@@ -95,7 +95,7 @@ export default function CaseStudyPage() {
                     <div className="inline-block rounded-lg bg-secondary px-3 py-1 text-sm">Our Defensible Moat</div>
                     <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl font-headline">The "Single-Use Social Token"</h2>
                     <p className="max-w-[600px] text-muted-foreground md:text-xl/relaxed">
-                        By linking every referral to a specific Partner and a specific Lead ID in our Firestore ledger, we create a closed-loop system that Groupon never had. This isn't just a feature; it's our core architectural advantage.
+                        By linking every referral to a specific Partner and a specific Lead ID in our Firestore ledger, we create a closed-loop system that Groupon never had. This architectural advantage is amplified by our future plans for algorithmic interest-tagging, creating an ever-improving, intelligent marketplace.
                     </p>
                     <ul className="grid gap-4">
                         <li className="flex items-start gap-3">
