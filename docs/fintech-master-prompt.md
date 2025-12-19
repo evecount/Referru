@@ -35,10 +35,57 @@ This is the "Fintech-Grade" version of the Referru Master Prompt. By incorporati
 
 ---
 
-### **The "Ethos" Breakdown (For your records)**
+### **The Multi-Tab Partner Dashboard Addendum: "The Portfolio View"**
 
-By using this prompt, you are building three critical trust-building features:
+This vision of the **"Multi-Tab Partner"** is what officially moves Referru from a "referral app" to a **Platform**. You are giving the "Professional Aunt" an actual portfolio of income streams. By organizing the dashboard into "Tiers" or "Sectors," you allow a Partner to be a **Home Services Advocate** in the morning and a **Strategic Real Estate Introducer** in the afternoon—all while using the same Wallet and the same Ledger.
 
-1. **The Live Balance:** When "everyone's aunt" logs in, she doesn't see a list of links; she sees a **Dollar Amount**. This feels like a bank account, which keeps her engaged.
-2. **The Immutable Ledger:** Because you are using Firebase Cloud Functions to update the wallet (and locking the wallet collection with Security Rules), you can prove to Brands that the data hasn't been tampered with. It's "Inventorized Invoicing."
-3. **The Qualifier Loop:** By checking for past customers automatically, you turn your platform into a **Loyalty Engine**. This is a massive selling point for Brands because you are helping them retain customers while turning them into a sales force.
+Instead of a long, messy list of links, the Partner sees their opportunities organized by **Asset Class**.
+
+| Tab / Sector | The "Aunt" Vibe | The Logic | Financial Potential |
+| --- | --- | --- | --- |
+| **Home & Wellness** | "I know a great guy..." | Low-friction referrals for solar, roofing, or clinics. | $10 Lead / $200 Sale |
+| **Strategic Finance** | "Let me connect you..." | High-trust introductions for Insurance & Mortgages. | $50 Lead / $500+ Sale |
+| **Career & Talent** | "You should work here..." | Referring people for the very roles we just drafted. | $100+ Placement Bonus |
+
+---
+
+### **The "Compliance-First" Quiz Logic (The Gate for the Tabs)**
+
+To unlock these different "Tabs," the Partner must pass a specific **Knowledge & Compliance Quiz**. For Real Estate and Insurance, this is your legal shield.
+
+#### **1. The "Non-Licensed" Protocol**
+
+The quiz ensures the Partner understands they are **not** an agent.
+
+* **Question:** "A friend asks for specific insurance policy pricing. Do you give it to them?"
+* **Correct Answer:** "No. I tell them I am only the Introducer and let the licensed expert handle the pricing."
+
+#### **2. The "Privacy" Protocol**
+
+Ensuring they don't share sensitive data without permission.
+
+* **Question:** "When submitting a lead for Real Estate, when is it appropriate to enter their contact info?"
+* **Correct Answer:** "Only after I have received their explicit verbal or written consent to be contacted by the firm."
+
+---
+
+### **The Backend "Unlock" Mechanism**
+
+In your **Admin Table**, you won't just see "Approved." You will see **"Certifications"** for each Partner.
+
+**The Master Prompt Logic for this "Multi-Tab" System:**
+
+> "In the `users` collection, add an `unlockedSectors` array (e.g., `['home_services', 'real_estate']`). When a Partner passes a `quiz` associated with a specific `sectorId`, a Cloud Function must:
+> 1. Add that `sectorId` to their `unlockedSectors` array.
+> 2. Update their Dashboard UI to display the corresponding 'Tab'.
+> 3. Grant them access to generate 'Smart Links' for campaigns within that sector."
+> 
+---
+
+### **Why this is the "Salesforce for Marketing"**
+
+By building it this way:
+
+* **For the Partner:** It feels like they are "leveling up" their business.
+* **For the Brand:** They know only "Certified" partners are sending them leads.
+* **For the Us (Admin):** You can track which sectors are the most profitable and recruit more "Aunts" for those specific tabs.
