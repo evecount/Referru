@@ -1,257 +1,305 @@
 {
   "entities": {
-    "Textbook": {
+    "User": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Textbook",
+      "title": "User",
       "type": "object",
-      "description": "Represents a textbook uploaded by the user.",
+      "description": "Represents a user in the system. Can be a Brand, Salesperson, or Partner.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Textbook entity."
+          "description": "Unique identifier for the user."
         },
-        "title": {
+        "role": {
           "type": "string",
-          "description": "Title of the textbook."
+          "description": "The role of the user (brand, sales, partner, admin).",
+          "enum": ["brand", "sales", "partner", "admin"]
         },
-        "uploadDate": {
+        "email": {
           "type": "string",
-          "description": "Date and time when the textbook was uploaded.",
-          "format": "date-time"
+          "description": "The email address of the user.",
+          "format": "email"
         },
-        "sourceType": {
+        "name": {
           "type": "string",
-          "description": "The source of the textbook, e.g., 'local file' or 'Google Drive URL'."
+          "description": "The name of the user or company."
         },
-        "sourceLocation": {
+        "brandId": {
           "type": "string",
-          "description": "The location of the textbook file, either the file path or the URL."
+          "description": "Reference to Brand (if user is a Salesperson). (Relationship: Brand 1:N User)"
+        },
+        "vettingStatus": {
+          "type": "string",
+          "description": "The vetting status of a partner.",
+          "enum": ["new", "pending", "approved", "denied"],
+          "default": "new"
+        },
+        "unlockedSectors": {
+            "type": "array",
+            "description": "An array of sector IDs the partner is certified to refer for.",
+            "items": {
+                "type": "string"
+            }
         }
       },
       "required": [
         "id",
-        "title",
-        "uploadDate",
-        "sourceType",
-        "sourceLocation"
+        "role",
+        "email",
+        "name",
+        "vettingStatus"
       ]
     },
-    "Section": {
+    "Brand": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Section",
+      "title": "Brand",
       "type": "object",
-      "description": "Represents a section of the textbook.",
+      "description": "Represents a brand in the system.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Section entity."
+          "description": "Unique identifier for the brand."
         },
-        "textbookId": {
+        "name": {
           "type": "string",
-          "description": "Reference to Textbook. (Relationship: Textbook 1:N Section)"
+          "description": "The name of the brand."
         },
-        "title": {
+        "description": {
           "type": "string",
-          "description": "Title of the section."
-        },
-        "content": {
-          "type": "string",
-          "description": "The text content of the section."
-        },
-        "order": {
-          "type": "number",
-          "description": "The order of the section within the textbook."
+          "description": "A description of the brand."
         }
       },
       "required": [
         "id",
-        "textbookId",
-        "title",
-        "content",
-        "order"
+        "name"
       ]
     },
-    "Flashcard": {
+    "Campaign": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Flashcard",
+      "title": "Campaign",
       "type": "object",
-      "description": "Represents a flashcard generated from a textbook section.",
+      "description": "Represents a marketing campaign a Partner can refer for.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Flashcard entity."
+          "description": "Unique identifier for the campaign."
         },
-        "sectionId": {
+        "brandId": {
           "type": "string",
-          "description": "Reference to Section. (Relationship: Section 1:N Flashcard)"
+          "description": "Reference to Brand. (Relationship: Brand 1:N Campaign)"
         },
-        "question": {
+        "name": {
           "type": "string",
-          "description": "The question presented on the flashcard."
+          "description": "The name of the campaign."
         },
-        "answer": {
+        "description": {
           "type": "string",
-          "description": "The answer to the question on the flashcard."
+          "description": "A description of the campaign."
         },
-        "createdDate": {
-          "type": "string",
-          "description": "Date and time when the flashcard was created.",
-          "format": "date-time"
+        "leadFee": {
+          "type": "number",
+          "description": "The commission amount paid by a salesperson for a qualified appointment."
+        },
+        "saleCommission": {
+          "type": "number",
+          "description": "The commission amount paid by the brand for a successful sale."
         }
       },
       "required": [
         "id",
-        "sectionId",
-        "question",
-        "answer",
-        "createdDate"
+        "brandId",
+        "name",
+        "leadFee",
+        "saleCommission"
       ]
     },
-    "Highlight": {
+    "Lead": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Highlight",
+      "title": "Lead",
       "type": "object",
-      "description": "Represents a highlighted section of text within a textbook.",
+      "description": "Represents a lead generated by a Partner.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Highlight entity."
+          "description": "Unique identifier for the lead."
         },
-        "sectionId": {
-          "type": "string",
-          "description": "Reference to Section. (Relationship: Section 1:N Highlight)"
+        "status": {
+            "type": "string",
+            "enum": ["submitted", "claimed", "appt_met", "sold", "disputed", "rejected"]
         },
-        "startIndex": {
-          "type": "number",
-          "description": "The index of the first character of the highlighted text within the section."
+        "ids": {
+            "type": "object",
+            "properties": {
+                "partnerId": { "type": "string" },
+                "salespersonId": { "type": "string" },
+                "brandId": { "type": "string" },
+                "campaignId": { "type": "string" }
+            },
+            "required": ["partnerId", "brandId", "campaignId"]
         },
-        "endIndex": {
-          "type": "number",
-          "description": "The index of the last character of the highlighted text within the section."
+        "publicData": {
+            "type": "object",
+            "properties": {
+                "interestLevel": { "type": "string" },
+                "quizScore": { "type": "number" },
+                "partnerNotes": { "type": "string" }
+            }
         },
-        "color": {
-          "type": "string",
-          "description": "The color of the highlight."
+        "protectedData": {
+            "type": "object",
+            "properties": {
+                "firstName": { "type": "string" },
+                "lastName": { "type": "string" },
+                "phone": { "type": "string" },
+                "email": { "type": "string", "format": "email" }
+            },
+             "required": ["firstName", "email"]
+        },
+        "timeline": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "status": { "type": "string" },
+                    "timestamp": { "type": "string", "format": "date-time" }
+                }
+            }
         }
       },
       "required": [
         "id",
-        "sectionId",
-        "startIndex",
-        "endIndex",
-        "color"
+        "status",
+        "ids",
+        "publicData",
+        "protectedData",
+        "timeline"
+      ]
+    },
+    "Wallet": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Wallet",
+      "type": "object",
+      "description": "Represents a user's digital wallet for storing earnings.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the wallet, typically the user's UID."
+        },
+        "availableBalance": { "type": "number" },
+        "pendingBalance": { "type": "number" },
+        "currency": { "type": "string", "default": "SGD" }
+      },
+      "required": ["id", "availableBalance", "pendingBalance", "currency"]
+    },
+    "Transaction": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Transaction",
+      "type": "object",
+      "description": "Represents a financial transaction within the system.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "leadId": {
+          "type": "string",
+          "description": "Reference to the Lead that triggered this transaction."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["lead_fee", "sale_commission", "payout", "dividend_bonus"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "cleared", "failed", "disputed"]
+        },
+        "amount": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "payerId": { "type": "string" },
+        "payeeId": { "type": "string" }
+      },
+      "required": ["id", "leadId", "type", "status", "amount", "timestamp", "payerId", "payeeId"]
+    },
+    "PartnerApplication": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PartnerApplication",
+      "type": "object",
+      "description": "Represents a partner application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the partner application."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User (Partner). (Relationship: User 1:1 PartnerApplication)"
+        },
+        "professionalBio": {
+          "type": "string",
+          "description": "A short biography of the partner."
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "A URL to the partner's LinkedIn profile."
+        },
+        "status": {
+          "type": "string",
+          "description": "The status of the application (pending, approved, rejected).",
+          "enum": ["pending", "approved", "rejected"]
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "professionalBio",
+        "linkedinUrl",
+        "status"
       ]
     }
   },
   "auth": {
     "providers": [
-      "password",
-      "anonymous"
+      "password"
     ]
   },
   "firestore": {
-    "structure": [
-      {
-        "path": "/users/{userId}/textbooks/{textbookId}",
-        "definition": {
-          "entityName": "textbook",
-          "schema": {
-            "$ref": "#/backend/entities/Textbook"
-          },
-          "description": "Stores textbooks uploaded by a specific user.  Authorization is based on the user ID. Includes textbook details such as title, upload date, source type, and source location.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user who uploaded the textbook."
-            },
-            {
-              "name": "textbookId",
-              "description": "The unique identifier of the textbook."
-            }
-          ]
-        }
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
       },
-      {
-        "path": "/users/{userId}/textbooks/{textbookId}/sections/{sectionId}",
-        "definition": {
-          "entityName": "section",
-          "schema": {
-            "$ref": "#/backend/entities/Section"
-          },
-          "description": "Stores sections of a specific textbook, organized under the user who owns the textbook. Authorization is based on the user ID. Includes section content, title, and order.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user who owns the textbook and sections."
-            },
-            {
-              "name": "textbookId",
-              "description": "The unique identifier of the textbook to which the section belongs."
-            },
-            {
-              "name": "sectionId",
-              "description": "The unique identifier of the section."
-            }
-          ]
-        }
+      "description": "Stores user information, including role and vetting status."
+    },
+    "/brands/{brandId}": {
+      "schema": {
+        "$ref": "#/entities/Brand"
       },
-      {
-        "path": "/users/{userId}/textbooks/{textbookId}/sections/{sectionId}/flashcards/{flashcardId}",
-        "definition": {
-          "entityName": "flashcard",
-          "schema": {
-            "$ref": "#/backend/entities/Flashcard"
-          },
-          "description": "Stores flashcards generated from a section of a textbook, organized under the user, textbook, and section. Authorization is based on the user ID. Includes the question, answer, and creation date.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user who owns the flashcards."
-            },
-            {
-              "name": "textbookId",
-              "description": "The unique identifier of the textbook to which the section belongs."
-            },
-            {
-              "name": "sectionId",
-              "description": "The unique identifier of the section from which the flashcard was generated."
-            },
-            {
-              "name": "flashcardId",
-              "description": "The unique identifier of the flashcard."
-            }
-          ]
-        }
+      "description": "Stores brand information."
+    },
+    "/campaigns/{campaignId}": {
+        "schema": { "$ref": "#/entities/Campaign" },
+        "description": "Stores campaign details, accessible to partners for referrals."
+    },
+    "/leads/{leadId}": {
+      "schema": {
+        "$ref": "#/entities/Lead"
       },
-      {
-        "path": "/users/{userId}/textbooks/{textbookId}/sections/{sectionId}/highlights/{highlightId}",
-        "definition": {
-          "entityName": "highlight",
-          "schema": {
-            "$ref": "#/backend/entities/Highlight"
-          },
-          "description": "Stores highlights within a section of a textbook, organized under the user, textbook, and section. Authorization is based on the user ID. Includes the start and end indices of the highlighted text, and the highlight color.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user who owns the highlights."
-            },
-            {
-              "name": "textbookId",
-              "description": "The unique identifier of the textbook to which the section belongs."
-            },
-            {
-              "name": "sectionId",
-              "description": "The unique identifier of the section containing the highlight."
-            },
-            {
-              "name": "highlightId",
-              "description": "The unique identifier of the highlight."
-            }
-          ]
-        }
-      }
-    ],
-    "reasoning": "The Firestore structure is designed to store textbooks, their sections, flashcards, and highlights, all organized under each user's document to maintain data isolation and ownership. This approach uses path-based ownership for private user data, which simplifies security rules and enhances data privacy. The structure allows efficient querying for all textbooks, sections, flashcards, and highlights created by a specific user. It inherently supports the QAP (Rules Are Not Filters) principle because list operations are scoped to each user's data, eliminating the need for complex filtering rules.\n\nAuthorization Independence is achieved since the data is inherently scoped to the user.  No denormalization is needed since the security rules will simply enforce `request.auth.uid == userId`."
+      "description": "Stores lead information, forming the core of the referral tracking system."
+    },
+    "/wallets/{userId}": {
+        "schema": { "$ref": "#/entities/Wallet" },
+        "description": "Stores a user's digital wallet, with one document per user."
+    },
+    "/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/Transaction"
+      },
+      "description": "A ledger of all financial movements (lead fees, commissions, payouts)."
+    },
+    "/users/{userId}/partnerApplications/{applicationId}": {
+      "schema": {
+        "$ref": "#/entities/PartnerApplication"
+      },
+      "description": "Stores partner application data, owned by a user (partner)."
+    }
   }
 }
