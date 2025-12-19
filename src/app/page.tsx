@@ -22,7 +22,7 @@ export default function LandingPage() {
                 <p className="max-w-[600px] text-muted-foreground md:text-xl">
                   Tired of paying for marketing campaigns with questionable ROI? At Referru, we believe you should only pay for performance. We've flipped the traditional model on its head.
                 </p>
-                <Link href="/dashboard">
+                <Link href="/#join">
                   <Button size="lg">
                     Become a Partner <ArrowRight className="ml-2" />
                   </Button>

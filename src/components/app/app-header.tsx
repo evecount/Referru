@@ -22,7 +22,7 @@ export function AppHeader() {
         <Book className="h-6 w-6 text-primary" />
         <span className="ml-2 text-xl font-bold font-headline text-primary">REFERRU</span>
       </Link>
-      <nav className="ml-auto flex gap-4 sm:gap-6">
+      <nav className="ml-auto flex gap-4 sm:gap-6 items-center">
         <Link href="/#features" className="text-sm font-medium hover:underline underline-offset-4">
           Features
         </Link>
@@ -41,7 +41,7 @@ export function AppHeader() {
             ) : (
               <Link href="/dashboard">
                 <Button>
-                  <LogIn className="mr-2" /> Partner Login
+                  <LogIn className="mr-2" /> Partner Portal
                 </Button>
               </Link>
             )}
