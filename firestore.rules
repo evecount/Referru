@@ -1,93 +1,156 @@
+/**
+ * Core Philosophy: This ruleset enforces a strict user-ownership model where all data is private to the user who created it.
+ * Data Structure: All data is nested hierarchically under the /users/{userId} collection. A user's textbooks are stored in a subcollection, and each textbook's sections, flashcards, and highlights are further nested within that structure. This path-based ownership is the foundation of the security model.
+ * Key Security Decisions:
+ * - Strict Data Isolation: A user can only access the data tree located under their own user ID. There is no concept of shared or public data.
+ * - No User Listing: The rules do not allow listing or querying the top-level /users collection, preventing users from discovering each other.
+ * - Path-Based Authorization: Authorization is determined entirely by the {userId} wildcard in the document path. This is simple, secure, and performant.
+ * Denormalization for Authorization: No denormalization is required. The hierarchical path structure provides all necessary information for authorization decisions, avoiding the need for extra document reads (`get()` calls).
+ * Structural Segregation: All data is inherently private and segregated by user paths, eliminating the need for separate collections for public vs. private content.
+ */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper: Is the user logged in?
-    function signedIn() {
+    // ------------------------------------------------------------------------
+    // Helper Functions
+    // ------------------------------------------------------------------------
+
+    /**
+     * Checks if the user is authenticated.
+     */
+    function isSignedIn() {
       return request.auth != null;
     }
 
-    // Helper: Get user data for the currently authenticated user
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-    
-    // Helper: Is the user an approved partner?
-    function isVettedPartner() {
-        let userData = getUserData();
-        return signedIn() && userData.role == 'partner' && userData.vettingStatus == 'approved';
+    /**
+     * Checks if the currently authenticated user's UID matches the provided userId.
+     * This is the primary function for enforcing user ownership.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
-    // 1. Users Collection
-    match /users/{userId} {
-      // Any signed-in user can read public profile data.
-      allow read: if signedIn(); 
-      // Users can only create and update their own user document.
-      allow write: if request.auth.uid == userId; 
+    /**
+     * A stricter version of isOwner for update and delete operations.
+     * It ensures the document exists before allowing the operation to proceed.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
     }
 
-    // 2. Partner Applications Subcollection
-    match /users/{userId}/partnerApplications/{applicationId} {
-      // Users can create and read their own applications.
-      allow read, write: if request.auth.uid == userId;
-      // An admin role would be needed to update the status to 'approved'
-      // This logic will be expanded later.
-    }
-    
-    // 3. Brands and Campaigns
-    match /brands/{brandId} {
-      // All signed-in users can read brand and campaign info.
-      allow read: if signedIn();
-      // Only users with the 'brand' role who own the brand can write.
-      allow write: if signedIn() && getUserData().role == 'brand' && request.auth.uid == brandId;
+    /**
+     * On create, validates that a new Section document correctly references
+     * its parent Textbook via the 'textbookId' field in its data.
+     */
+    function hasValidSectionData(textbookId) {
+      return request.resource.data.textbookId == textbookId;
     }
 
-    match /brands/{brandId}/campaigns/{campaignId} {
-      allow read: if signedIn();
-      // The brandId in the campaign data must match the brand owner's ID.
-      allow write: if signedIn() && getUserData().role == 'brand' && request.resource.data.brandId == brandId;
+    /**
+     * On update, ensures the 'textbookId' field on a Section is immutable,
+     * preventing it from being moved to a different parent textbook.
+     */
+    function isSectionDataImmutable() {
+      return request.resource.data.textbookId == resource.data.textbookId;
     }
 
-    // 4. Leads Collection (The Critical Logic)
-    match /leads/{leadId} {
-      
-      // Partners, assigned Salespeople, and Brand owners can read the lead.
-      allow read: if signedIn() && (
-        resource.data.partnerId == request.auth.uid || 
-        resource.data.salespersonId == request.auth.uid ||
-        exists(/databases/$(database)/documents/brands/$(resource.data.brandId)) && get(/databases/$(database)/documents/brands/$(resource.data.brandId)).data.ownerId == request.auth.uid
-      );
-
-      // Only vetted Partners can create a lead. This is a key part of the Triple-Gate.
-      allow create: if isVettedPartner();
-
-      // UPDATE RULES: The most important part of the "Truth Engine"
-      allow update: if signedIn() && (
-        // A. Salespeople can claim a lead or mark it as sold/complete. They can only change specific fields.
-        (getUserData().role == 'sales' && 
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'salespersonId', 'claimedAt', 'completedAt', 'soldAt', 'isLeadFeeOwed', 'isSaleCommissionOwed'])) ||
-        
-        // B. Brand owners can update a lead, perhaps for administrative reasons or disputes.
-        (getUserData().role == 'brand' && exists(/databases/$(database)/documents/brands/$(resource.data.brandId)) && get(/databases/$(database)/documents/brands/$(resource.data.brandId)).data.ownerId == request.auth.uid) ||
-
-        // C. Partners can update non-critical fields, like adding notes. They cannot change status.
-        (getUserData().role == 'partner' && resource.data.partnerId == request.auth.uid && 
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes']))
-      );
-
-      // Only a Brand owner can delete a lead.
-      allow delete: if signedIn() && getUserData().role == 'brand' && exists(/databases/$(database)/documents/brands/$(resource.data.brandId)) && get(/databases/$(database)/documents/brands/$(resource.data.brandId)).data.ownerId == request.auth.uid;
+    /**
+     * On create, validates that a new Flashcard document correctly references
+     * its parent Section via the 'sectionId' field in its data.
+     */
+    function hasValidFlashcardData(sectionId) {
+      return request.resource.data.sectionId == sectionId;
     }
 
-    // 5. Transactions (Read-only for clients, write-only for Cloud Functions)
-    match /transactions/{transactionId} {
-      // Only the payer or the payee of a transaction can read it.
-      allow read: if signedIn() && (
-        resource.data.payerId == request.auth.uid || 
-        resource.data.payeeId == request.auth.uid
-      );
-      // DENY all client-side writes. This enforces the "Truth Engine" for finances.
-      allow write: if false; 
+    /**
+     * On update, ensures the 'sectionId' field on a Flashcard is immutable.
+     */
+    function isFlashcardDataImmutable() {
+      return request.resource.data.sectionId == resource.data.sectionId;
+    }
+
+    /**
+     * On create, validates that a new Highlight document correctly references
+     * its parent Section via the 'sectionId' field in its data.
+     */
+    function hasValidHighlightData(sectionId) {
+      return request.resource.data.sectionId == sectionId;
+    }
+
+    /**
+     * On update, ensures the 'sectionId' field on a Highlight is immutable.
+     */
+    function isHighlightDataImmutable() {
+      return request.resource.data.sectionId == resource.data.sectionId;
+    }
+
+    // ------------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------------
+
+    /**
+     * @description Controls access to a user's private textbook documents.
+     * @path /users/{userId}/textbooks/{textbookId}
+     * @allow A logged-in user (uid: 'user123') can (create) their own textbook document at /users/user123/textbooks/abc.
+     * @deny An anonymous user cannot (get) any textbook document.
+     * @deny A logged-in user (uid: 'user456') cannot (update) a textbook at /users/user123/textbooks/abc.
+     * @principle Restricts access to a user's own data tree based on the document path.
+     */
+    match /users/{userId}/textbooks/{textbookId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to the sections within a user's textbook.
+     * @path /users/{userId}/textbooks/{textbookId}/sections/{sectionId}
+     * @allow A logged-in user (uid: 'user123') can (list) sections from their own textbook at /users/user123/textbooks/abc/sections.
+     * @deny A logged-in user (uid: 'user456') cannot (delete) a section at /users/user123/textbooks/abc/sections/xyz.
+     * @deny A user cannot (create) a section if the `textbookId` in the data does not match the path.
+     * @principle Enforces ownership via path and validates relational integrity on write operations.
+     */
+    match /users/{userId}/textbooks/{textbookId}/sections/{sectionId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && hasValidSectionData(textbookId);
+      allow update: if isExistingOwner(userId) && isSectionDataImmutable();
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to flashcards generated from a textbook section.
+     * @path /users/{userId}/textbooks/{textbookId}/sections/{sectionId}/flashcards/{flashcardId}
+     * @allow A logged-in user (uid: 'user123') can (create) a flashcard in their own section at /users/user123/textbooks/abc/sections/xyz/flashcards/card1.
+     * @deny A logged-in user (uid: 'user456') cannot (get) a flashcard from another user's section.
+     * @deny A user cannot (update) a flashcard to change its parent `sectionId`.
+     * @principle Enforces ownership via path and validates relational integrity on write operations.
+     */
+    match /users/{userId}/textbooks/{textbookId}/sections/{sectionId}/flashcards/{flashcardId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && hasValidFlashcardData(sectionId);
+      allow update: if isExistingOwner(userId) && isFlashcardDataImmutable();
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to highlights made within a textbook section.
+     * @path /users/{userId}/textbooks/{textbookId}/sections/{sectionId}/highlights/{highlightId}
+     * @allow A logged-in user (uid: 'user123') can (delete) their own highlight at /users/user123/textbooks/abc/sections/xyz/highlights/hl1.
+     * @deny A logged-in user (uid: 'user456') cannot (list) highlights from another user's section.
+     * @deny A user cannot (create) a highlight if its `sectionId` field does not match the parent section in the path.
+     * @principle Enforces ownership via path and validates relational integrity on write operations.
+     */
+    match /users/{userId}/textbooks/{textbookId}/sections/{sectionId}/highlights/{highlightId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && hasValidHighlightData(sectionId);
+      allow update: if isExistingOwner(userId) && isHighlightDataImmutable();
+      allow delete: if isExistingOwner(userId);
     }
   }
 }
