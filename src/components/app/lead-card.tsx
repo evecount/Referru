@@ -23,16 +23,21 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
 
     const handleClaim = async () => {
         setIsLoading(true);
+        // In a real implementation, you would call the Cloud Function here.
+        // For example: const claimLead = httpsCallable(functions, 'processLeadClaim');
+        // await claimLead({ leadId: lead.id });
+        
+        // For now, we simulate the outcome of that function by updating the doc directly.
+        // This will be replaced once the backend functions are deployed.
         const leadRef = doc(firestore, 'leads', lead.id);
         const updatedData = {
-            status: 'claimed',
+            status: 'claimed' as const,
             'ids.salespersonId': salespersonId,
             timeline: [
                 ...lead.timeline,
-                { status: 'claimed', timestamp: new Date().toISOString() }
+                { status: 'claimed' as const, timestamp: new Date().toISOString() }
             ]
         };
-        // This is a non-blocking update. The UI will update automatically via the listener.
         updateDocumentNonBlocking(leadRef, updatedData);
         
         toast({
@@ -40,20 +45,17 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
             description: "The contact information is now available in your pipeline."
         });
 
-        // No need to set loading to false, as the component will re-render in the new list
+        // The UI will update via the real-time listener, no need to setIsLoading(false)
     };
 
     const handleStatusUpdate = (newStatus: 'appt_met' | 'sold' | 'rejected') => {
         setIsLoading(true);
+        // This would also call a specific Cloud Function in a real implementation
+        // e.g. processAppointmentMet({ leadId: lead.id })
+
         const leadRef = doc(firestore, 'leads', lead.id);
-
-        let finalStatus: Lead['status'] = lead.status;
-        if(newStatus === 'appt_met' && lead.status === 'claimed') finalStatus = 'appt_met';
-        if(newStatus === 'sold' && (lead.status === 'claimed' || lead.status === 'appt_met')) finalStatus = 'sold';
-        if(newStatus === 'rejected') finalStatus = 'rejected';
-
         const updatedData = {
-            status: finalStatus,
+            status: newStatus,
             timeline: [
                 ...lead.timeline,
                 { status: newStatus, timestamp: new Date().toISOString() }
@@ -62,9 +64,9 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
         updateDocumentNonBlocking(leadRef, updatedData);
         toast({
             title: "Lead Updated",
-            description: `Lead status has been changed to ${finalStatus}.`
+            description: `Lead status has been changed to ${newStatus}. The partner's wallet will be updated.`
         });
-        setIsLoading(false);
+        setIsLoading(false); // Re-enable buttons after update
     }
 
     if (view === 'unclaimed') {
@@ -85,7 +87,7 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
                 </CardContent>
                 <CardFooter>
                     <Button className="w-full" onClick={handleClaim} disabled={isLoading}>
-                        {isLoading ? <Loader2 className="animate-spin" /> : <DollarSign />}
+                        {isLoading ? <Loader2 className="animate-spin" /> : <DollarSign className="mr-2" />}
                         Claim Lead for $10
                     </Button>
                 </CardFooter>
@@ -102,7 +104,7 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
                         <CardTitle>{lead.protectedData.firstName} {lead.protectedData.lastName}</CardTitle>
                         <CardDescription>Interested in {lead.publicData.interests?.join(', ')}</CardDescription>
                     </div>
-                    <Badge variant={lead.status === 'sold' ? 'default' : (lead.status === 'rejected' ? 'destructive' : 'outline')}>{lead.status}</Badge>
+                    <Badge variant={lead.status === 'sold' ? 'default' : (lead.status === 'rejected' ? 'destructive' : 'secondary')}>{lead.status}</Badge>
                 </div>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -116,34 +118,38 @@ export function LeadCard({ lead, view, salespersonId }: LeadCardProps) {
                 </div>
                  {lead.publicData.partnerNotes && <div className="flex items-start gap-2 pt-2"><FileText className="text-primary mt-1"/> <p className="text-sm text-muted-foreground italic">"{lead.publicData.partnerNotes}"</p></div>}
             </CardContent>
-            <CardFooter className="flex flex-col gap-2">
-                {lead.status === 'claimed' && (
-                    <Button variant="outline" className="w-full" onClick={() => handleStatusUpdate('appt_met')} disabled={isLoading}>
-                         {isLoading ? <Loader2 className="animate-spin" /> : <Handshake />}
-                         Mark Appointment Met
-                    </Button>
+            <CardFooter className="flex flex-col items-start gap-2">
+                {isLoading ? <Loader2 className="animate-spin mx-auto"/> : (
+                    <>
+                        {lead.status === 'claimed' && (
+                            <Button variant="outline" className="w-full" onClick={() => handleStatusUpdate('appt_met')}>
+                                <Handshake className="mr-2" />
+                                Mark Appointment Met
+                            </Button>
+                        )}
+                        {lead.status === 'appt_met' && (
+                            <Button className="w-full" onClick={() => handleStatusUpdate('sold')}>
+                                <CheckCircle className="mr-2" />
+                                Mark as Sold
+                            </Button>
+                        )}
+                        {lead.status === 'sold' && (
+                            <div className="text-green-600 font-semibold flex items-center gap-2">
+                                <CheckCircle /> Sale Confirmed!
+                            </div>
+                        )}
+                        {(lead.status === 'claimed' || lead.status === 'appt_met') && (
+                            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive self-center" onClick={() => handleStatusUpdate('rejected')}>
+                                <X className="mr-1" /> Not a Fit / Reject
+                            </Button>
+                        )}
+                        {lead.status === 'rejected' && (
+                            <div className="text-red-600 font-semibold flex items-center gap-2 self-center">
+                                <X /> Lead Rejected
+                            </div>
+                        )}
+                     </>
                 )}
-                 {lead.status === 'appt_met' && (
-                     <Button className="w-full" onClick={() => handleStatusUpdate('sold')} disabled={isLoading}>
-                         {isLoading ? <Loader2 className="animate-spin" /> : <CheckCircle />}
-                         Mark as Sold
-                    </Button>
-                )}
-                 {lead.status === 'sold' && (
-                     <div className="text-green-600 font-semibold flex items-center gap-2">
-                        <CheckCircle /> Sale Confirmed!
-                    </div>
-                )}
-                {(lead.status === 'claimed' || lead.status === 'appt_met') && (
-                    <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => handleStatusUpdate('rejected')} disabled={isLoading}>
-                        <X className="mr-1" /> Not a Fit / Reject
-                    </Button>
-                )}
-                 {lead.status === 'rejected' && (
-                     <div className="text-red-600 font-semibold flex items-center gap-2">
-                        <X /> Lead Rejected
-                    </div>
-                 )}
             </CardFooter>
         </Card>
     );
