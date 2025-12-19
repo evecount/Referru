@@ -1,45 +1,71 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Book } from 'lucide-react';
+import { doc, getDoc, collection, getDocs, query, where } from 'firebase/firestore';
 
-import type { Textbook } from '@/types';
-import { getBooksForUser } from '@/lib/firestore';
-import { auth } from '@/lib/firebase';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import type { Textbook, StoredFlashcard } from '@/types';
 import { Button } from '@/components/ui/button';
 import { KnowledgeGrid } from '@/components/app/knowledge-grid';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useUser, useFirestore } from '@/firebase';
 
 export default function GridPage() {
     const pathname = usePathname();
     const bookId = pathname.split('/').pop() || '';
-    const [user, setUser] = useState<User | null>(null);
+    const { user, isUserLoading } = useUser();
+    const firestore = useFirestore();
+    
     const [library, setLibrary] = useState<Textbook[]>([]);
     const [currentBook, setCurrentBook] = useState<Textbook | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
+    const bookRef = useMemo(() => {
+        if (!user || !bookId) return null;
+        return doc(firestore, 'users', user.uid, 'books', bookId);
+    }, [firestore, user, bookId]);
+
+    const libraryRef = useMemo(() => {
+        if (!user) return null;
+        return collection(firestore, 'users', user.uid, 'books');
+    }, [firestore, user]);
+
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-            setUser(currentUser);
-            if (currentUser) {
-                getBooksForUser(currentUser.uid).then(books => {
-                    setLibrary(books);
-                    const book = books.find(b => b.id === bookId);
-                    setCurrentBook(book || null);
-                    setIsLoading(false);
-                });
-            } else {
+        const fetchBookAndLibrary = async () => {
+            if (!user || !bookRef || !libraryRef) return;
+            
+            setIsLoading(true);
+            try {
+                const [bookSnap, librarySnap] = await Promise.all([
+                    getDoc(bookRef),
+                    getDocs(libraryRef)
+                ]);
+
+                if (bookSnap.exists()) {
+                    setCurrentBook({ id: bookSnap.id, ...bookSnap.data() } as Textbook);
+                } else {
+                    setCurrentBook(null);
+                }
+
+                const books = librarySnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Textbook));
+                setLibrary(books);
+
+            } catch (error) {
+                console.error("Error fetching book or library:", error);
+            } finally {
                 setIsLoading(false);
             }
-        });
-        return () => unsubscribe();
-    }, [bookId]);
+        };
 
-    if (isLoading) {
+        if (!isUserLoading) {
+            fetchBookAndLibrary();
+        }
+    }, [user, isUserLoading, bookRef, libraryRef]);
+
+    if (isLoading || isUserLoading) {
         return (
             <div className="p-8">
                 <Skeleton className="h-8 w-48 mb-4" />
@@ -101,3 +127,5 @@ export default function GridPage() {
         </main>
     )
 }
+
+    

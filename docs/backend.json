@@ -206,117 +206,47 @@
   },
   "auth": {
     "providers": [
-      "password",
-      "anonymous"
+      "password"
     ]
   },
   "firestore": {
-    "structure": [
-      {
-        "path": "/users/{userId}",
-        "definition": {
-          "entityName": "User",
-          "schema": {
-            "$ref": "#/backend/entities/User"
-          },
-          "description": "Stores user information, including role (brand, sales, partner).",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user."
-            }
-          ]
-        }
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
       },
-      {
-        "path": "/brands/{brandId}",
-        "definition": {
-          "entityName": "Brand",
-          "schema": {
-            "$ref": "#/backend/entities/Brand"
-          },
-          "description": "Stores brand information.",
-          "params": [
-            {
-              "name": "brandId",
-              "description": "The unique identifier of the brand."
-            }
-          ]
-        }
+      "description": "Stores user information, including role (brand, sales, partner)."
+    },
+    "/brands/{brandId}": {
+      "schema": {
+        "$ref": "#/entities/Brand"
       },
-      {
-        "path": "/brands/{brandId}/campaigns/{campaignId}",
-        "definition": {
-          "entityName": "Campaign",
-          "schema": {
-            "$ref": "#/backend/entities/Campaign"
-          },
-          "description": "Stores campaign information, owned by a Brand.",
-          "params": [
-            {
-              "name": "brandId",
-              "description": "The unique identifier of the brand."
-            },
-            {
-              "name": "campaignId",
-              "description": "The unique identifier of the campaign."
-            }
-          ]
-        }
+      "description": "Stores brand information."
+    },
+    "/brands/{brandId}/campaigns/{campaignId}": {
+      "schema": {
+        "$ref": "#/entities/Campaign"
       },
-      {
-        "path": "/leads/{leadId}",
-        "definition": {
-          "entityName": "Lead",
-          "schema": {
-            "$ref": "#/backend/entities/Lead"
-          },
-          "description": "Stores lead information, including references to Partner, Salesperson, and Campaign.",
-          "params": [
-            {
-              "name": "leadId",
-              "description": "The unique identifier of the lead."
-            }
-          ]
-        }
+      "description": "Stores campaign information, owned by a Brand."
+    },
+    "/leads/{leadId}": {
+      "schema": {
+        "$ref": "#/entities/Lead"
       },
-      {
-        "path": "/transactions/{transactionId}",
-        "definition": {
-          "entityName": "Transaction",
-          "schema": {
-            "$ref": "#/backend/entities/Transaction"
-          },
-          "description": "Stores transaction information (lead fee or sales commission), related to a Lead.",
-          "params": [
-            {
-              "name": "transactionId",
-              "description": "The unique identifier of the transaction."
-            }
-          ]
-        }
+      "description": "Stores lead information, including references to Partner, Salesperson, and Campaign."
+    },
+    "/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/Transaction"
       },
-      {
-        "path": "/users/{userId}/partnerApplications/{applicationId}",
-        "definition": {
-          "entityName": "PartnerApplication",
-          "schema": {
-            "$ref": "#/backend/entities/PartnerApplication"
-          },
-          "description": "Stores partner application data, owned by a user (partner).",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user (partner)."
-            },
-            {
-              "name": "applicationId",
-              "description": "The unique identifier of the partner application."
-            }
-          ]
-        }
-      }
-    ],
-    "reasoning": "The Firestore structure is designed to support the Referru platform, focusing on Brands, Salespeople, and Partners. It prioritizes authorization independence through denormalization and structural segregation for secure list operations. User roles (brand, sales, partner) are stored in the `users` collection, enabling role-based access control. Brands own Campaigns, and Partners and Salespeople interact through Leads and Transactions.\n\nTo ensure Authorization Independence:\n*   The `Lead` document stores `partnerId`, `salespersonId`, and `campaignId`, removing the need for `get()` calls to verify relationships during lead creation or updates. This enables atomic operations.\n\nFor QAPs (secure `list` operations):\n*   Data is segregated into collections based on access requirements. For instance, `users` are separate from `brands` and `campaigns`. Path-based ownership (`/users/{userId}/partnerApplications/{applicationId}`) ensures that only the user (or admins) can access their application data.\n*   The membership model is not directly used in this design, as the relationships are inherently hierarchical (Brand -> Campaign -> Lead) or owned by the user (Partner Application). However, if collaboration features were added (e.g., shared campaign access), a `members` map on the `Campaign` document could be used to grant access to specific users.\n\nIn summary, the structure promotes simplicity and security by denormalizing authorization data, segregating data with different access needs, and enforcing clear ownership patterns."
+      "description": "Stores transaction information (lead fee or sales commission), related to a Lead."
+    },
+    "/users/{userId}/partnerApplications/{applicationId}": {
+      "schema": {
+        "$ref": "#/entities/PartnerApplication"
+      },
+      "description": "Stores partner application data, owned by a user (partner)."
+    }
   }
 }
+
+    

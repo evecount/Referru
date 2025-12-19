@@ -9,12 +9,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import Link from 'next/link';
+import { collection, addDoc, getDocs, query, orderBy, where } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { auth } from '@/lib/firebase';
-import { saveFlashcardsForUser, getFlashcardsForUser, getBooksForUser } from '@/lib/firestore';
+import { useUser, useFirestore, useAuth } from '@/firebase';
 
 import { getPageCount, getPdfDocument } from '@/lib/pdf-parser';
 import { PdfViewer } from '@/components/app/pdf-viewer';
@@ -63,6 +63,7 @@ function ViewerScreen({ session, onExit, user, library }: { session: StudySessio
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
     const { toast } = useToast();
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const firestore = useFirestore();
     
     const [flashcardDepository, setFlashcardDepository] = useState<StoredFlashcard[]>([]);
 
@@ -99,14 +100,18 @@ function ViewerScreen({ session, onExit, user, library }: { session: StudySessio
         loadPdf();
         
         // Load existing flashcards from Firestore when component mounts
-        if (user) {
-            getFlashcardsForUser(user.uid, session.bookId).then(setFlashcardDepository);
+        if (user && firestore) {
+            const flashcardsCollection = collection(firestore, 'users', user.uid, 'books', session.bookId, 'flashcards');
+            getDocs(flashcardsCollection).then(snapshot => {
+                const userFlashcards = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as StoredFlashcard));
+                setFlashcardDepository(userFlashcards);
+            });
         }
 
         return () => {
             pdfDoc?.destroy();
         }
-    }, [session.pdfSource, session.bookId, onExit, toast, user]);
+    }, [session.pdfSource, session.bookId, onExit, toast, user, firestore]);
 
     useEffect(() => {
         setBookmarks(prev => ({...prev, [session.bookId]: currentPage}));
@@ -152,7 +157,7 @@ function ViewerScreen({ session, onExit, user, library }: { session: StudySessio
     }
 
     const handleGenerateFlashcards = async () => {
-        if (!user) {
+        if (!user || !firestore) {
              toast({ variant: 'destructive', title: "Sign in required", description: "You must be signed in to save flashcards." });
              return;
         }
@@ -185,10 +190,12 @@ function ViewerScreen({ session, onExit, user, library }: { session: StudySessio
             setPaperSuggestions(paperResult);
 
             if (flashcardResult.length > 0) {
-                 const newStoredFlashcards = flashcardResult.map(fc => ({ ...fc, page: currentPage }));
-                 await saveFlashcardsForUser(user.uid, session.bookId, newStoredFlashcards);
+                 const newStoredFlashcards = flashcardResult.map(fc => ({ ...fc, page: currentPage, createdAt: Date.now() }));
+                 const flashcardsCollection = collection(firestore, 'users', user.uid, 'books', session.bookId, 'flashcards');
+                 await Promise.all(newStoredFlashcards.map(card => addDoc(flashcardsCollection, card)));
                  
-                 const updatedDepository = await getFlashcardsForUser(user.uid, session.bookId);
+                 const snapshot = await getDocs(flashcardsCollection);
+                 const updatedDepository = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as StoredFlashcard));
                  setFlashcardDepository(updatedDepository);
                  toast({ title: "Flashcards Saved!", description: `${flashcardResult.length} new flashcards have been saved to your cloud depository.` });
             }
@@ -412,6 +419,7 @@ const authFormSchema = z.object({
 function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
+    const auth = useAuth();
     
     const form = useForm<z.infer<typeof authFormSchema>>({
         resolver: zodResolver(authFormSchema),
@@ -502,21 +510,51 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
     );
 }
 
-const BookSelectionScreen = ({ onSelectBook, user, books, onSignIn, onSignOut }: { 
+const BookSelectionScreen = ({ onSelectBook, onSignIn, onSignOut }: { 
     onSelectBook: (book: Textbook) => void,
-    user: User | null,
-    books: Textbook[],
     onSignIn: () => void,
     onSignOut: () => void
 }) => {
-    const [isLoading, setIsLoading] = useState(false);
+    const { user, isUserLoading } = useUser();
+    const [books, setBooks] = useState<Textbook[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const firestore = useFirestore();
+    const { toast } = useToast();
+
+    const fetchBooks = useCallback(async (uid: string) => {
+        if (!firestore) return;
+        setIsLoading(true);
+        try {
+            const booksCollection = collection(firestore, 'users', uid, 'books');
+            const q = query(booksCollection, orderBy('createdAt', 'desc'));
+            const querySnapshot = await getDocs(q);
+            const userBooks = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Textbook));
+            setBooks(userBooks);
+        } catch (error: any) {
+            toast({ variant: "destructive", title: "Failed to load your library", description: error.message });
+        } finally {
+            setIsLoading(false);
+        }
+    }, [firestore, toast]);
     
+    useEffect(() => {
+        if (user) {
+            fetchBooks(user.uid);
+        } else {
+            setBooks([]);
+            if (!isUserLoading) {
+              setIsLoading(false);
+            }
+        }
+    }, [user, isUserLoading, fetchBooks]);
+
+
      return (
         <main className="flex min-h-screen flex-col items-center p-8 bg-background">
             <header className="w-full max-w-5xl flex justify-between items-center">
                 <div className="flex items-center gap-2">
                     <Book className="text-primary h-8 w-8"/>
-                    <h1 className="text-2xl font-bold font-headline text-primary">StudyGrid</h1>
+                    <h1 className="text-2xl font-bold font-headline text-primary">REFERRU</h1>
                 </div>
                 {user && (
                     <Button variant="outline" onClick={onSignOut}><LogOut className="mr-2"/> Sign Out</Button>
@@ -524,19 +562,23 @@ const BookSelectionScreen = ({ onSelectBook, user, books, onSignIn, onSignOut }:
             </header>
 
             <div className="text-center my-12">
-                <h2 className="text-4xl font-bold">Your AI-Powered Study Partner</h2>
+                <h2 className="text-4xl font-bold">Your Performance-Based Referral Platform</h2>
                 <p className="text-muted-foreground text-lg mt-2">
-                    {user ? "Select a textbook to begin your study session, or upload a new one." : "Sign in to access your library and start learning."}
+                    {user ? "Manage your referrals or upload training materials." : "Sign in to access your dashboard."}
                 </p>
             </div>
             
-            {user ? (
+            {isUserLoading ? (
+                <div className="flex items-center justify-center p-8 col-span-full">
+                    <Loader2 className="animate-spin text-primary h-8 w-8" />
+                </div>
+            ) : user ? (
                 <div className="w-full max-w-5xl">
-                    <BookUploader user={user} onUploadSuccess={() => { /* Handled by HomePage now */ }} />
+                    <BookUploader user={user} onUploadSuccess={() => fetchBooks(user.uid)} />
                     <Card className="mt-8">
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><Library /> Your Library</CardTitle>
-                            <CardDescription>Select a textbook to begin studying.</CardDescription>
+                            <CardTitle className="flex items-center gap-2"><Library /> Training Materials</CardTitle>
+                            <CardDescription>Select a document to review.</CardDescription>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                            {isLoading ? (
@@ -568,7 +610,7 @@ const BookSelectionScreen = ({ onSelectBook, user, books, onSignIn, onSignOut }:
                                     </Card>
                                 ))
                            ) : (
-                               <p className="text-center text-muted-foreground p-8 col-span-full">Your library is empty. Upload your first textbook to get started!</p>
+                               <p className="text-center text-muted-foreground p-8 col-span-full">Your library is empty. Upload your first training document to get started!</p>
                            )}
                         </CardContent>
                     </Card>
@@ -576,7 +618,7 @@ const BookSelectionScreen = ({ onSelectBook, user, books, onSignIn, onSignOut }:
             ) : (
                  <Card className="w-full max-w-md">
                     <CardHeader className="text-center">
-                        <CardTitle>Welcome to StudyGrid!</CardTitle>
+                        <CardTitle>Welcome to REFERRU</CardTitle>
                         <CardDescription>Sign in or create an account to continue.</CardDescription>
                     </CardHeader>
                     <AuthForm onAuthSuccess={() => {}} />
@@ -598,32 +640,11 @@ export default function HomePage() {
   const { toast } = useToast();
   const [session, setSession] = useState<StudySession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [user, setUser] = useState<User | null>(null);
-  const [books, setBooks] = useState<Textbook[]>([]);
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
   
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-        setUser(currentUser);
-        if (currentUser) {
-            fetchBooks(currentUser.uid);
-        } else {
-            setBooks([]);
-        }
-        setIsLoading(false);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  const fetchBooks = useCallback(async (uid: string) => {
-    try {
-        const userBooks = await getBooksForUser(uid);
-        setBooks(userBooks);
-    } catch (error: any) {
-        toast({ variant: "destructive", title: "Failed to load your library", description: error.message });
-    }
-  }, [toast]);
-
   const handleSignIn = async () => {
+    if (!auth) return;
     const provider = new GoogleAuthProvider();
     try {
         await signInWithPopup(auth, provider);
@@ -635,6 +656,7 @@ export default function HomePage() {
   }
 
   const handleSignOut = async () => {
+    if (!auth) return;
     try {
         await signOut(auth);
     } catch (error) {
@@ -670,7 +692,7 @@ export default function HomePage() {
     setSession(null);
   }
 
-  if (isLoading && !user) {
+  if (isUserLoading) {
     return (
         <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-background">
              <div className="flex flex-col items-center justify-center">
@@ -682,16 +704,17 @@ export default function HomePage() {
   }
 
   if (session && user) {
-    return <ViewerScreen session={session} onExit={handleExit} user={user} library={books} />;
+    // This is a temporary measure, we need to pass the full library down.
+    return <ViewerScreen session={session} onExit={handleExit} user={user} library={[]} />;
   }
 
   return (
       <BookSelectionScreen 
-          onSelectBook={handleSelectBook} 
-          user={user} 
-          books={books}
+          onSelectBook={handleSelectBook}
           onSignIn={handleSignIn} 
           onSignOut={handleSignOut}
        />
    );
 }
+
+    

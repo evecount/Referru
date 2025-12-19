@@ -7,9 +7,14 @@ import { UploadCloud, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
-import { addBookForUser } from '@/lib/firestore';
-import { uploadBook } from '@/lib/storage';
+import { collection, addDoc } from 'firebase/firestore';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { User } from 'firebase/auth';
+import { useFirestore } from '@/firebase';
+import { getStorage } from 'firebase/storage';
+import { app } from '@/lib/firebase'; // Temporary for storage until full migration
+
+const storage = getStorage(app);
 
 interface BookUploaderProps {
     user: User;
@@ -20,6 +25,7 @@ export function BookUploader({ user, onUploadSuccess }: BookUploaderProps) {
     const [isUploading, setIsUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     const { toast } = useToast();
+    const firestore = useFirestore();
 
     const onDrop = async (acceptedFiles: File[]) => {
         const file = acceptedFiles[0];
@@ -34,22 +40,47 @@ export function BookUploader({ user, onUploadSuccess }: BookUploaderProps) {
         setUploadProgress(0);
 
         try {
-            const { downloadUrl, storagePath } = await uploadBook(user.uid, file, setUploadProgress);
-            
-            const title = file.name.replace(/\.pdf$/i, '').replace(/_/g, ' ');
+            const storagePath = `users/${user.uid}/books/${Date.now()}_${file.name}`;
+            const storageRef = ref(storage, storagePath);
+            const uploadTask = uploadBytesResumable(storageRef, file);
 
-            await addBookForUser(user.uid, {
-                title,
-                storagePath,
-                downloadUrl
-            });
+            uploadTask.on(
+                'state_changed',
+                (snapshot) => {
+                    const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                    setUploadProgress(progress);
+                },
+                (error) => {
+                    console.error("Upload failed:", error);
+                    toast({ variant: 'destructive', title: 'Upload Failed', description: "File upload failed. Please try again." });
+                    setIsUploading(false);
+                },
+                async () => {
+                    try {
+                        const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
+                        const title = file.name.replace(/\.pdf$/i, '').replace(/_/g, ' ');
 
-            toast({ title: 'Upload Complete', description: `"${title}" has been added to your library.` });
-            onUploadSuccess();
+                        const booksCollection = collection(firestore, 'users', user.uid, 'books');
+                        await addDoc(booksCollection, {
+                            title,
+                            storagePath,
+                            downloadUrl,
+                            userId: user.uid,
+                            createdAt: Date.now(),
+                        });
+
+                        toast({ title: 'Upload Complete', description: `"${title}" has been added to your library.` });
+                        onUploadSuccess();
+                    } catch (error: any) {
+                         toast({ variant: 'destructive', title: 'Upload Failed', description: "Could not save book record." });
+                    } finally {
+                        setIsUploading(false);
+                    }
+                }
+            );
 
         } catch (error: any) {
             toast({ variant: 'destructive', title: 'Upload Failed', description: error.message });
-        } finally {
             setIsUploading(false);
         }
     };
@@ -86,3 +117,5 @@ export function BookUploader({ user, onUploadSuccess }: BookUploaderProps) {
         </div>
     );
 }
+
+    

@@ -3,13 +3,15 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { Loader2, Zap } from 'lucide-react';
+import { collection, getDocs, query, orderBy } from 'firebase/firestore';
+
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { getFlashcardsForUser } from '@/lib/firestore';
 import { summarizePage } from '@/ai/flows/summarize-pages-flow';
 import { findConnections } from '@/ai/flows/find-connections-flow';
 import type { StoredFlashcard, Connection, Textbook } from '@/types';
 import { Skeleton } from '../ui/skeleton';
 import { Badge } from '../ui/badge';
+import { useFirestore } from '@/firebase';
 
 interface KnowledgeGridProps {
     bookId: string;
@@ -27,6 +29,7 @@ type PageTopic = {
 export function KnowledgeGrid({ bookId, userId, library }: KnowledgeGridProps) {
     const [pageTopics, setPageTopics] = useState<PageTopic[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const firestore = useFirestore();
 
     const otherBooks = useMemo(() => 
         library.filter(book => book.id !== bookId).map(book => ({ id: book.id, title: book.title })),
@@ -36,7 +39,10 @@ export function KnowledgeGrid({ bookId, userId, library }: KnowledgeGridProps) {
     useEffect(() => {
         const fetchAndProcessData = async () => {
             setIsLoading(true);
-            const flashcards = await getFlashcardsForUser(userId, bookId);
+            const flashcardsCollection = collection(firestore, 'users', userId, 'books', bookId, 'flashcards');
+            const q = query(flashcardsCollection, orderBy('createdAt', 'asc'));
+            const querySnapshot = await getDocs(q);
+            const flashcards = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as StoredFlashcard));
             
             // Group flashcards by page to get unique pages
             const pagesWithFlashcards = flashcards.reduce((acc, card) => {
@@ -95,8 +101,10 @@ export function KnowledgeGrid({ bookId, userId, library }: KnowledgeGridProps) {
             setIsLoading(false);
         };
 
-        fetchAndProcessData();
-    }, [bookId, userId, otherBooks]);
+        if (firestore) {
+            fetchAndProcessData();
+        }
+    }, [bookId, userId, otherBooks, firestore]);
     
     if (isLoading && pageTopics.length === 0) {
         return (
@@ -157,3 +165,4 @@ export function KnowledgeGrid({ bookId, userId, library }: KnowledgeGridProps) {
     );
 }
 
+    
