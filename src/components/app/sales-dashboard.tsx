@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import type { Lead, UserProfile } from '@/types';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LeadCard } from '@/components/app/lead-card';
 

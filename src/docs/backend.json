@@ -12,8 +12,8 @@
         },
         "role": {
           "type": "string",
-          "description": "The role of the user (brand, sales, partner).",
-          "enum": ["brand", "sales", "partner"]
+          "description": "The role of the user (brand, sales, partner, admin).",
+          "enum": ["brand", "sales", "partner", "admin"]
         },
         "email": {
           "type": "string",
@@ -28,32 +28,18 @@
           "type": "string",
           "description": "Reference to Brand (if user is a Salesperson). (Relationship: Brand 1:N User)"
         },
-        "quizScore": {
-          "type": "number",
-          "description": "The score achieved by the user in the onboarding quiz."
-        },
         "vettingStatus": {
           "type": "string",
-          "description": "The status of the partner's professional vetting.",
-          "enum": ["pending", "approved", "denied"]
+          "description": "The vetting status of a partner.",
+          "enum": ["new", "pending", "approved", "denied"],
+          "default": "new"
         },
-        "isPastCustomer": {
-          "type": "boolean",
-          "description": "Indicates if the user is a past customer of a brand."
-        },
-        "tier": {
-          "type": "string",
-          "description": "The user's partner tier, determining their commission rates.",
-          "enum": ["community", "pro", "advocate"]
-        },
-        "professionalBio": {
-          "type": "string",
-          "description": "A short biography of the partner."
-        },
-        "linkedinUrl": {
-          "type": "string",
-          "format": "uri",
-          "description": "A URL to the partner's LinkedIn profile."
+        "unlockedSectors": {
+            "type": "array",
+            "description": "An array of sector IDs the partner is certified to refer for.",
+            "items": {
+                "type": "string"
+            }
         }
       },
       "required": [
@@ -92,7 +78,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Campaign",
       "type": "object",
-      "description": "Represents a marketing campaign.",
+      "description": "Represents a marketing campaign a Partner can refer for.",
       "properties": {
         "id": {
           "type": "string",
@@ -110,16 +96,21 @@
           "type": "string",
           "description": "A description of the campaign."
         },
-        "commissionAmount": {
+        "leadFee": {
           "type": "number",
-          "description": "The sales commission amount for the campaign."
+          "description": "The commission amount paid by a salesperson for a qualified appointment."
+        },
+        "saleCommission": {
+          "type": "number",
+          "description": "The commission amount paid by the brand for a successful sale."
         }
       },
       "required": [
         "id",
         "brandId",
         "name",
-        "commissionAmount"
+        "leadFee",
+        "saleCommission"
       ]
     },
     "Lead": {
@@ -132,105 +123,101 @@
           "type": "string",
           "description": "Unique identifier for the lead."
         },
-        "partnerId": {
-          "type": "string",
-          "description": "Reference to Partner. (Relationship: Partner 1:N Lead)"
-        },
-        "salespersonId": {
-          "type": "string",
-          "description": "Reference to Salesperson. (Relationship: Salesperson 1:N Lead)"
-        },
-        "campaignId": {
-          "type": "string",
-          "description": "Reference to Campaign. (Relationship: Campaign 1:N Lead)"
-        },
         "status": {
-          "type": "string",
-          "description": "The status of the lead (referred, appointment, sold).",
-          "enum": ["referred", "appointment", "sold", "rejected"]
+            "type": "string",
+            "enum": ["submitted", "claimed", "appt_met", "sold", "disputed", "rejected"]
         },
-        "referralId": {
-          "type": "string",
-          "description": "Unique referral ID for the lead, generated for tracking."
+        "ids": {
+            "type": "object",
+            "properties": {
+                "partnerId": { "type": "string" },
+                "salespersonId": { "type": "string" },
+                "brandId": { "type": "string" },
+                "campaignId": { "type": "string" }
+            },
+            "required": ["partnerId", "brandId", "campaignId"]
         },
-        "isLeadFeeOwed": {
-          "type": "boolean"
+        "publicData": {
+            "type": "object",
+            "properties": {
+                "interestLevel": { "type": "string" },
+                "quizScore": { "type": "number" },
+                "partnerNotes": { "type": "string" }
+            }
         },
-        "isSaleCommissionOwed": {
-          "type": "boolean"
+        "protectedData": {
+            "type": "object",
+            "properties": {
+                "firstName": { "type": "string" },
+                "lastName": { "type": "string" },
+                "phone": { "type": "string" },
+                "email": { "type": "string", "format": "email" }
+            },
+             "required": ["firstName", "email"]
         },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "claimedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "completedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "soldAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "notes": {
-          "type": "string"
+        "timeline": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "status": { "type": "string" },
+                    "timestamp": { "type": "string", "format": "date-time" }
+                }
+            }
         }
       },
       "required": [
         "id",
-        "partnerId",
-        "campaignId",
         "status",
-        "referralId"
+        "ids",
+        "publicData",
+        "protectedData",
+        "timeline"
       ]
+    },
+    "Wallet": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Wallet",
+      "type": "object",
+      "description": "Represents a user's digital wallet for storing earnings.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the wallet, typically the user's UID."
+        },
+        "availableBalance": { "type": "number" },
+        "pendingBalance": { "type": "number" },
+        "currency": { "type": "string", "default": "SGD" }
+      },
+      "required": ["id", "availableBalance", "pendingBalance", "currency"]
     },
     "Transaction": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Transaction",
       "type": "object",
-      "description": "Represents a transaction (lead fee or sales commission).",
+      "description": "Represents a financial transaction within the system.",
       "properties": {
         "id": {
-          "type": "string",
-          "description": "Unique identifier for the transaction."
+          "type": "string"
         },
         "leadId": {
           "type": "string",
-          "description": "Reference to Lead. (Relationship: Lead 1:N Transaction)"
+          "description": "Reference to the Lead that triggered this transaction."
         },
         "type": {
           "type": "string",
-          "description": "The type of transaction (lead fee or sales commission).",
-          "enum": ["lead_fee", "sale_commission"]
+          "enum": ["lead_fee", "sale_commission", "payout", "dividend_bonus"]
         },
-        "amount": {
-          "type": "number",
-          "description": "The amount of the transaction."
-        },
-        "date": {
+        "status": {
           "type": "string",
-          "description": "The date of the transaction.",
-          "format": "date-time"
+          "enum": ["pending", "cleared", "failed", "disputed"]
         },
-        "payerId": {
-            "type": "string"
-        },
-        "payeeId": {
-            "type": "string"
-        }
+        "amount": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "payerId": { "type": "string" },
+        "payeeId": { "type": "string" }
       },
-      "required": [
-        "id",
-        "leadId",
-        "type",
-        "amount",
-        "date",
-        "payerId",
-        "payeeId"
-      ]
+      "required": ["id", "leadId", "type", "status", "amount", "timestamp", "payerId", "payeeId"]
     },
     "PartnerApplication": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -246,9 +233,14 @@
           "type": "string",
           "description": "Reference to User (Partner). (Relationship: User 1:1 PartnerApplication)"
         },
-        "professionalCredentials": {
+        "professionalBio": {
           "type": "string",
-          "description": "Text data about the professional credentials of the partner application."
+          "description": "A short biography of the partner."
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "A URL to the partner's LinkedIn profile."
         },
         "status": {
           "type": "string",
@@ -259,7 +251,8 @@
       "required": [
         "id",
         "userId",
-        "professionalCredentials",
+        "professionalBio",
+        "linkedinUrl",
         "status"
       ]
     }
@@ -274,7 +267,7 @@
       "schema": {
         "$ref": "#/entities/User"
       },
-      "description": "Stores user information, including role (brand, sales, partner)."
+      "description": "Stores user information, including role and vetting status."
     },
     "/brands/{brandId}": {
       "schema": {
@@ -282,23 +275,25 @@
       },
       "description": "Stores brand information."
     },
-    "/brands/{brandId}/campaigns/{campaignId}": {
-      "schema": {
-        "$ref": "#/entities/Campaign"
-      },
-      "description": "Stores campaign information, owned by a Brand."
+    "/campaigns/{campaignId}": {
+        "schema": { "$ref": "#/entities/Campaign" },
+        "description": "Stores campaign details, accessible to partners for referrals."
     },
     "/leads/{leadId}": {
       "schema": {
         "$ref": "#/entities/Lead"
       },
-      "description": "Stores lead information, including references to Partner, Salesperson, and Campaign."
+      "description": "Stores lead information, forming the core of the referral tracking system."
+    },
+    "/wallets/{userId}": {
+        "schema": { "$ref": "#/entities/Wallet" },
+        "description": "Stores a user's digital wallet, with one document per user."
     },
     "/transactions/{transactionId}": {
       "schema": {
         "$ref": "#/entities/Transaction"
       },
-      "description": "Stores transaction information (lead fee or sales commission), related to a Lead."
+      "description": "A ledger of all financial movements (lead fees, commissions, payouts)."
     },
     "/users/{userId}/partnerApplications/{applicationId}": {
       "schema": {
