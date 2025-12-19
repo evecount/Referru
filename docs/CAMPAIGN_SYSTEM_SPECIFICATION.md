@@ -265,5 +265,37 @@ class ReferralTracker {
 - Build monitoring and alerting for critical paths
 
 ---
+## Dispute Resolution UI: "The Tribunal"
+
+In a professional, fintech-style platform, Dispute Resolution is what separates a "referral app" from a "Business Infrastructure" tool. A clear process is needed to maintain trust when a lead is contested.
+
+### 1. The Case Overview Table (Admin View)
+When a Salesperson or Partner flags a lead, it moves into a dispute queue within the Master Admin Table.
+
+*   **The Conflict:** e.g., "Salesperson claims No-Show; Partner claims Appointment Met."
+*   **Evidence Log:** A side-by-side view of the data.
+    *   **Partner Side:** Submission timestamp, Quiz score of the lead, and any notes provided.
+    *   **Sales Side:** Call logs (if integrated), "Rejected" timestamp, and their reason for dispute.
+*   **The Admin Action Toggle:**
+    *   **Release Funds to Partner:** You decide the $10/$200 is valid.
+    *   **Refund Salesperson/Brand:** You decide the lead was junk and reverse the ledger entry.
+    *   **Split the Difference:** A rare but useful fintech tool for "good faith" resolutions.
+
+### 2. The "Integrity Score" (Automatic Vetting)
+The system should track behaviors to make the admin's job easier.
+
+*   **Partner Integrity:** If a Partner sends multiple leads that are all disputed as "Fake Numbers," their score drops, and their account is automatically paused for review.
+*   **Salesperson Integrity:** If a Salesperson claims leads but disputes the $10 fee a high percentage of the time, they are flagged for "Fee Dodging."
+
+### 3. The Internal Chat/Messaging Log
+Each lead should have a hidden "Audit Chat."
+
+*   When a dispute is raised, the Admin can see the communication between the Partner and Salesperson.
+*   This transparency discourages disputes because all parties know the Admin is watching the log.
+
+### Logic for Firebase
+> "Create a `disputes` collection linked to the `leads` collection. If a lead status is set to 'disputed', trigger a Cloud Function that freezes the associated `transaction` in the `pending` state. Only users with the `admin` role can update a dispute to 'resolved', which then triggers the final movement of funds in the `wallets` collection."
+
+---
 
 *This specification serves as our product backlog and technical roadmap. Each epic should be broken down into specific tickets with story points assigned during sprint planning.*
