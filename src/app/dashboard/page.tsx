@@ -33,7 +33,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { findConnections } from '@/ai/flows/find-connections-flow';
-import { initiateEmailSignIn, initiateEmailSignUp } from '@/firebase/non-blocking-login';
+import { initiateEmailSignIn, initiateEmailSignUp } from '@/firebase';
 import { PartnerGate } from '@/components/app/partner-gate';
 import { AppHeader } from '@/components/app/app-header';
 
