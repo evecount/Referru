@@ -2,16 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { collectionGroup, query, where, getDocs, doc, writeBatch, getDoc } from 'firebase/firestore';
-import { Loader2, Linkedin, Check, X, ShieldQuestion } from 'lucide-react';
+import { Loader2, Linkedin, Check, X, ShieldQuestion, Landmark, Wallet, Layers } from 'lucide-react';
 
 import { useFirestore } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import type { PartnerApplication, UserProfile } from '@/types';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
+import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { Checkbox } from '../ui/checkbox';
 
 function PartnerVettingTab() {
   const [applications, setApplications] = useState<PartnerApplication[]>([]);
@@ -137,6 +138,115 @@ function PartnerVettingTab() {
   );
 }
 
+function PayoutsTab() {
+    // Placeholder data
+    const pendingWithdrawals = [
+        { id: 'wd_1', partnerName: 'John Doe (Partner)', amount: 210.00, method: 'PayNow', account: '91234567' },
+        { id: 'wd_2', partnerName: 'Jane Smith (Partner)', amount: 420.00, method: 'Bank Transfer', account: '***-**-1234' },
+    ];
+     const agencyPayouts = [
+        { id: 'ag_1', agencyName: 'Growth Marketing Co.', portfolioEarnings: 10500.00, commissionDue: 1050.00 },
+    ];
+    const brandWallets = [
+        { id: 'br_1', brandName: 'Rainbow Cleaning Systems', balance: 450.00, status: 'Healthy' },
+        { id: 'br_2', brandName: 'Thermostar', balance: 45.00, status: 'Low' },
+    ];
+
+    return (
+        <div className="space-y-8">
+            <Card>
+                <CardHeader>
+                    <CardTitle>Pending Partner Withdrawals</CardTitle>
+                    <CardDescription>Review and approve payout requests from individual partners.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                     <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="w-[50px]"><Checkbox /></TableHead>
+                                <TableHead>Partner</TableHead>
+                                <TableHead>Amount</TableHead>
+                                <TableHead>Method</TableHead>
+                                <TableHead>Account Info</TableHead>
+                                <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {pendingWithdrawals.map(wd => (
+                                <TableRow key={wd.id}>
+                                    <TableCell><Checkbox /></TableCell>
+                                    <TableCell className="font-medium">{wd.partnerName}</TableCell>
+                                    <TableCell>${wd.amount.toFixed(2)}</TableCell>
+                                    <TableCell>{wd.method}</TableCell>
+                                    <TableCell className="font-mono">{wd.account}</TableCell>
+                                    <TableCell className="text-right space-x-2">
+                                        <Button variant="ghost" size="sm">Hold</Button>
+                                        <Button variant="default" size="sm">Approve</Button>
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+                <CardFooter>
+                    <Button>Execute Batch Payout</Button>
+                </CardFooter>
+            </Card>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2"><Layers /> Agency Payouts</CardTitle>
+                        <CardDescription>Review commissions due to agency partners.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                         <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Agency</TableHead>
+                                    <TableHead className="text-right">Commission Due</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {agencyPayouts.map(ag => (
+                                    <TableRow key={ag.id}>
+                                        <TableCell className="font-medium">{ag.agencyName}</TableCell>
+                                        <TableCell className="text-right font-semibold">${ag.commissionDue.toFixed(2)}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+                 <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2"><Wallet /> Brand Wallet Status</CardTitle>
+                        <CardDescription>Monitor the wallet balances of brand clients.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                         <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Brand</TableHead>
+                                    <TableHead className="text-right">Balance</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {brandWallets.map(br => (
+                                    <TableRow key={br.id} className={br.status === 'Low' ? 'bg-destructive/10' : ''}>
+                                        <TableCell className="font-medium">{br.brandName}</TableCell>
+                                        <TableCell className={`text-right font-semibold ${br.status === 'Low' ? 'text-destructive' : ''}`}>${br.balance.toFixed(2)}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+    );
+}
+
 function DisputeResolutionTab() {
     return (
         <Card>
@@ -163,10 +273,14 @@ export function AdminDashboard() {
       <Tabs defaultValue="vetting">
         <TabsList className="mb-4">
             <TabsTrigger value="vetting">Partner Vetting</TabsTrigger>
+            <TabsTrigger value="payouts">Payouts</TabsTrigger>
             <TabsTrigger value="disputes">Dispute Resolution</TabsTrigger>
         </TabsList>
         <TabsContent value="vetting">
             <PartnerVettingTab />
+        </TabsContent>
+        <TabsContent value="payouts">
+            <PayoutsTab />
         </TabsContent>
         <TabsContent value="disputes">
             <DisputeResolutionTab />
