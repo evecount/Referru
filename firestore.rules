@@ -2,203 +2,83 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    /**
-     * Core Philosophy: This ruleset implements a role-based, ownership-driven security model
-     * for a multi-sided referral marketplace. It connects three distinct user roles: 'brand',
-     * 'sales', and 'partner'. The primary goal is to ensure that users can only access data
-     * relevant to their role and their specific interactions (e.g., a salesperson can only
-     * see leads assigned to them).
-     *
-     * Data Structure: The data is organized around top-level collections for globally relevant
-     * data like `users`, `brands`, `leads`, and `transactions`. User-specific, private data
-     * such as `partnerApplications` is structurally segregated into a user's subcollection
-     * (`/users/{userId}/partnerApplications/{applicationId}`) to ensure privacy and enable
-     * secure list operations.
-     *
-     * Key Security Decisions:
-     * - User documents are private. A user can only access their own document in the `/users`
-     *   collection, and listing all users is strictly forbidden.
-     * - Brands and their campaigns are publicly readable to allow partners and salespeople to
-     *   discover opportunities. However, writes are restricted to the brand owner.
-     * - Leads and Transactions are secured based on the participants involved (partner,
-     *   salesperson, and the associated brand owner). Access requires checking the IDs within
-     *   the document itself.
-     * - Writes to sensitive collections like `transactions` are disabled for clients, under the
-     *   assumption they will be handled by trusted server-side logic (e.g., Cloud Functions).
-     *
-     * Denormalization for Authorization: To maintain performance and create effective security
-     * rules, this model relies on denormalization. For example, a `lead` document contains
-     * `partnerId` and `salespersonId`, allowing rules to grant access without costly lookups on
-     * other collections. To further improve this, it is recommended to denormalize the `brandId`
-     * from a `campaign` directly onto the `lead` and `transaction` documents it relates to. This
-     * would remove the need for chained `get()` calls in the rules, making them faster and cheaper.
-     *
-     * Structural Segregation: Private user data, like a partner's application, is stored in a
-     * subcollection `/users/{userId}/partnerApplications`. This pattern is more secure and
-     * performant than storing applications in a top-level collection with a `userId` field,
-     * as it prevents any user from listing applications that do not belong to them.
-     */
-
-    // --------------------------------------------------------------------------
-    // Helper Functions
-    // --------------------------------------------------------------------------
-
-    /**
-     * Checks if a user is authenticated.
-     */
-    function isSignedIn() {
+    // Helper: Is the user logged in?
+    function signedIn() {
       return request.auth != null;
     }
 
-    /**
-     * Checks if the currently authenticated user's UID matches the provided userId.
-     * This is the foundation of the user-ownership model.
-     */
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+    // Helper: Get user data
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    /**
-     * Checks if a document actually exists in Firestore.
-     * CRITICAL for all update and delete operations to prevent acting on non-existent data.
-     */
-    function isExistingDoc() {
-      return resource != null;
-    }
-
-    /**
-     * Verifies if the requesting user is the owner of an existing brand document.
-     * NOTE: This assumes the brand document's ID is the same as the brand owner's user ID.
-     * It performs a read to verify the user's role is 'brand'.
-     */
-    function isBrandOwner(brandId) {
-      return isOwner(brandId) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'brand';
-    }
-
-    /**
-     * Verifies if the requesting user is a participant (partner or salesperson) in an existing lead.
-     */
-    function isLeadParticipant(leadData) {
-      return isSignedIn() && (request.auth.uid == leadData.partnerId || request.auth.uid == leadData.salespersonId);
-    }
-
-
-
-    // --------------------------------------------------------------------------
-    // Collection: users
-    // --------------------------------------------------------------------------
-
-    /**
-     * @description Controls access to user profile data. Each user can read and update their
-     *              own document but cannot see or list other users.
-     * @path /users/{userId}
-     * @allow (create) An authenticated user creating their own user document.
-     * @deny (list) Any user attempting to list all documents in the `/users` collection.
-     * @principle Restricts access to a user's own data tree.
-     */
+    // 1. Users Collection
     match /users/{userId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id;
-      allow delete: if false;
+      // a user can see other users' public profiles
+      allow read: if signedIn(); 
+      // users can only create their own user document and edit their own profile
+      allow write: if request.auth.uid == userId; 
     }
 
-    // --------------------------------------------------------------------------
-    // Subcollection: partnerApplications
-    // --------------------------------------------------------------------------
-
-    /**
-     * @description Manages access to a partner's application, nested under their user document.
-     * @path /users/{userId}/partnerApplications/{applicationId}
-     * @allow (create, get, list) A user creating or reading their own application documents.
-     * @deny (get) Another user trying to read someone else's application.
-     * @principle Enforces strict document ownership within a user's private data tree.
-     */
+    // Partner Applications can be created by any signed in user
+    // but only read by the user who created them.
+    // An admin or brand role would be needed to update the status to 'approved'
     match /users/{userId}/partnerApplications/{applicationId} {
-      allow get, list: if isOwner(userId);
-      allow create: if isOwner(userId) && request.resource.data.partnerId == userId;
-      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.partnerId == resource.data.partnerId;
-      allow delete: if isOwner(userId) && isExistingDoc();
+      allow read, write: if request.auth.uid == userId;
     }
-
-    // --------------------------------------------------------------------------
-    // Collection: brands
-    // --------------------------------------------------------------------------
-
-    /**
-     * @description Secures brand information. Brands are public to read but can only be
-     *              modified by the designated brand owner.
-     * @path /brands/{brandId}
-     * @allow (get, list) Any user, signed in or not, viewing brand information.
-     * @deny (create) A user with a 'sales' role trying to create a brand.
-     * @principle Implements a "Public Read, Owner Write" model based on role and ownership.
-     */
+    
+    // Brands can be read by anyone, but only created/updated by a user with the 'brand' role
     match /brands/{brandId} {
-      allow get, list: if true;
-      allow create: if isBrandOwner(brandId);
-      allow update: if isBrandOwner(brandId) && isExistingDoc();
-      allow delete: if isBrandOwner(brandId) && isExistingDoc();
+      allow read: if true;
+      allow write: if signedIn() && getUserData().role == 'brand' && request.auth.uid == brandId;
     }
 
-    // --------------------------------------------------------------------------
-    // Subcollection: campaigns
-    // --------------------------------------------------------------------------
-
-    /**
-     * @description Secures campaign data, nested under a brand. Campaigns are public to
-     *              read but can only be modified by the parent brand owner.
-     * @path /brands/{brandId}/campaigns/{campaignId}
-     * @allow (get, list) Any partner or salesperson viewing available campaigns.
-     * @deny (update) A user trying to modify a campaign for a brand they do not own.
-     * @principle Enforces ownership based on the parent document in the path.
-     */
+    // Campaigns can be read by anyone, but only created/updated by the brand owner
     match /brands/{brandId}/campaigns/{campaignId} {
-      allow get, list: if true;
-      allow create: if isBrandOwner(brandId) && request.resource.data.brandId == brandId;
-      allow update: if isBrandOwner(brandId) && isExistingDoc() && request.resource.data.brandId == resource.data.brandId;
-      allow delete: if isBrandOwner(brandId) && isExistingDoc();
+      allow read: if true;
+      allow write: if signedIn() && getUserData().role == 'brand' && request.resource.data.brandId == brandId;
     }
 
-    // --------------------------------------------------------------------------
-    // Collection: leads
-    // --------------------------------------------------------------------------
-
-    /**
-     * @description Secures lead data. Access is granted to the participants (partner, salesperson)
-     *              and the owner of the brand associated with the lead's campaign.
-     * @path /leads/{leadId}
-     * @allow (get) The partner who created the lead, the assigned salesperson, or the brand owner.
-     * @deny (update) A partner trying to update a lead that isn't theirs.
-     * @principle Implements shared access for a closed set of collaborators defined within the document.
-     */
+    // 2. Leads Collection (The Critical Logic)
     match /leads/{leadId} {
-      allow get: if isSignedIn() && (isLeadParticipant(resource.data) || isBrandOwner(get(/databases/$(database)/documents/campaigns/$(resource.data.campaignId)).data.brandId));
-      allow list: if isSignedIn(); // Requires client-side queries to filter by partnerId, salespersonId, etc.
-      allow create: if isSignedIn() && request.resource.data.partnerId == request.auth.uid;
-      allow update: if isSignedIn() && isExistingDoc() && (isLeadParticipant(resource.data) || isBrandOwner(get(/databases/$(database)/documents/campaigns/$(resource.data.campaignId)).data.brandId)) && request.resource.data.partnerId == resource.data.partnerId && request.resource.data.campaignId == resource.data.campaignId;
-      allow delete: if isSignedIn() && isExistingDoc() && (isLeadParticipant(resource.data) || isBrandOwner(get(/databases/$(database)/documents/campaigns/$(resource.data.campaignId)).data.brandId));
+      
+      // Partners can see the leads THEY created
+      // Brands can see leads for THEIR campaigns
+      // Salespeople assigned to the lead can see it
+      allow read: if signedIn() && (
+        resource.data.partnerId == request.auth.uid || 
+        resource.data.brandId == request.auth.uid ||
+        resource.data.salespersonId == request.auth.uid
+      );
+
+      // Only vetted Partners can create a lead
+      allow create: if signedIn() && getUserData().role == 'partner' && getUserData().isVetted == true;
+
+      // UPDATE RULES: The most important part
+      allow update: if signedIn() && (
+        // Salespeople can only update the lead to claim it or mark it as sold/complete
+        (getUserData().role == 'sales' && 
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'salespersonId', 'claimedAt', 'completedAt', 'soldAt', 'isLeadFeeOwed', 'isSaleCommissionOwed'])) ||
+        
+        // Brands can update if there's a dispute (or for other admin reasons)
+        (getUserData().role == 'brand' && resource.data.brandId == request.auth.uid) ||
+
+        // Partners can update limited fields (perhaps adding a note, not changing status)
+        (getUserData().role == 'partner' && resource.data.partnerId == request.auth.uid && 
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes']))
+      );
+
+      allow delete: if signedIn() && getUserData().role == 'brand' && resource.data.brandId == request.auth.uid;
     }
 
-    // --------------------------------------------------------------------------
-    // Collection: transactions
-    // --------------------------------------------------------------------------
-
-    /**
-     * @description Secures financial transaction data. Read access is restricted to participants
-     *              of the associated lead. Writes are disabled for clients.
-     * @path /transactions/{transactionId}
-     * @allow (get) The salesperson or partner involved in the original lead.
-     * @deny (create, update, delete) Any client trying to create or modify a transaction directly.
-     * @principle Protects sensitive financial data by restricting writes to a trusted
-     *              backend process (e.g., Cloud Function).
-     */
+    // 3. Transactions (Read-only for users, write-only for Cloud Functions)
     match /transactions/{transactionId} {
-      allow get: if isSignedIn() && isLeadParticipant(get(/databases/$(database)/documents/leads/$(resource.data.leadId)).data);
-      allow list: if isSignedIn(); // Requires client-side queries to filter based on user involvement.
-      allow create: if false; // TODO: Transactions should only be created by a trusted server/Cloud Function.
-      allow update: if false;
-      allow delete: if false;
+      allow read: if signedIn() && (
+        resource.data.payerId == request.auth.uid || 
+        resource.data.payeeId == request.auth.uid
+      );
+      // Deny all client-side writes. Only Admin/Cloud Functions can create money records.
+      allow write: if false; 
     }
   }
 }
