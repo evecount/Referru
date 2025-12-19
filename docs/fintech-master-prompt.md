@@ -137,3 +137,146 @@ Based on the Quiz results, the Admin UI allows you to "Tier" the Partner.
 
 * **Silver Tier:** Passed the quiz. (Standard $10/$200).
 * **Gold Tier:** Passed with 100% + Verified LinkedIn Experience. (Unlocked higher commissions or "Override" bonuses).
+---
+
+### **Tiered Quiz System Addendum**
+
+To implement the omni-channel strategy, we need a **Tiered Quiz System**. These quizzes serve as the "Technological Gate" to ensure that whether someone is an HR pro or a student, they understand the **Referru Fintech Logic** ($10/$200 split) and how to use the dashboard before they get their links.
+
+Here is the logic and content for the **General Competency Quizzes** for each silo.
+
+---
+
+### **1. The "General Competency" Core (Shared by All)**
+
+Before the specific silo questions, every applicant must pass these three "Fintech Ethos" questions to ensure they understand the money.
+
+* **Q1: The Split Logic** — "When do you receive your first $10 credit in your Referru Wallet?"
+* *Correct:* When a professional salesperson confirms they have met with my lead for an appointment.
+
+
+* **Q2: The Privacy Gate** — "When is it safe to see a lead's phone number or email in the Referru system?"
+* *Correct:* Only after a salesperson has 'Claimed' the lead and committed to the referral fee.
+
+
+* **Q3: Dashboard Tech** — "Where do you find your unique sharing links and professional blurbs?"
+* *Correct:* In the 'Partner Toolbox' tab of my dashboard.
+
+
+
+---
+
+### **2. The Silo-Specific Quizzes**
+
+#### **A. The "Recruiter / HR" Tab Quiz**
+
+*Focus: Confidentiality and Quality of Talent.*
+
+* **Question:** "What is the most important part of referring a candidate for a role?"
+* *Answer:* Ensuring the candidate is expecting a call and matches the brand’s specific job requirements.
+
+
+* **Tech Check:** "How do you track if your candidate has been interviewed?"
+* *Answer:* By checking the 'Live Journey' status on my Recruitment Tab.
+
+
+
+#### **B. The "Marketer / Brand Advocate" Tab Quiz**
+
+*Focus: Conversion and Messaging.*
+
+* **Question:** "What makes a Referru 'Smart Link' different from a standard social media link?"
+* *Answer:* It includes tracking parameters that link the lead directly to my personal Fintech Wallet.
+
+
+* **Tech Check:** "Where can you find the pre-written professional blurbs for your ad campaigns?"
+* *Answer:* Under the 'Assets' section of the Home Services Tab.
+
+
+
+#### **C. The "Strategic Introducer" Tab Quiz (Finance/Real Estate)**
+
+*Focus: Professionalism and Compliance.*
+
+* **Question:** "As a Strategic Introducer, are you allowed to discuss specific insurance policy pricing?"
+* *Answer:* No, I am a connector only; I leave all technical and legal discussions to the vetted brand experts.
+
+
+* **Tech Check:** "How do you handle a high-net-worth client's sensitive documents?"
+* *Answer:* I never upload them to Referru; I instruct the client to use the Brand's secure portal.
+
+
+
+#### **D. The "Referral Specialist" Tab Quiz (General/Retiree/Gig)**
+
+*Focus: Community Trust.*
+
+* **Question:** "What should you do before submitting a neighbor's info for a Solar or Roofing lead?"
+* *Answer:* Ask for their explicit permission to have a specialist reach out to them.
+
+
+
+---
+
+### **3. Admin Review UI: The "Quiz Results" View**
+
+In the **Master Admin Table**, the "Quiz" column will now show a color-coded status for each applicant:
+
+* **Green Check:** Passed all core and silo-specific questions (Ready for instant approval).
+* **Yellow Circle:** Passed core but failed silo-specific (Approved for "General" but needs more vetting for "Strategic").
+* **Red Cross:** Failed core (Needs a "Retake" email).
+
+---
+
+### **How this explains the "Multi-Tab" to Firebase:**
+
+> "Initialize a `quizzes` collection. When a user completes a quiz, write a document to `quiz_attempts` with `score`, `timestamp`, and `siloTag`. If `score >= 80%`, trigger a Cloud Function to update the user's `unlockedTabs` array in their profile, granting them access to that specific dashboard section."
+
+---
+### **Dynamic Welcome Email Addendum**
+
+To implement the omni-channel recruitment strategy, we need a **Dynamic Welcome Email** that bridges the gap between the specific job someone applied for (the "Silo") and the broader Referru "Multi-Tab" platform.
+
+This email uses conditional logic to ensure that an HR professional feels like they are entering a Recruitment partnership, while a student or retiree feels they are entering a community referral role.
+
+---
+
+### **The Dynamic "Multi-Path" Welcome Email**
+
+**Subject:** Welcome to Referru: Next Steps for your **[Job_Role]** Application
+
+**Body:**
+
+Hi **[Partner_Name]**,
+
+Thank you for applying for the **[Job_Role]** position through **[Source]**. We’ve reviewed your initial profile and are excited to move you to the **Certification Phase** of the Referru Partnership.
+
+**Why you’re here:**
+You applied as a **[Silo_Name]**, and we believe your background is a perfect fit for our **[Silo_Tab_Name]** sector. However, as a Referru Partner, you aren't limited to just one area. Once you are certified, you will have the option to unlock multiple "Income Tabs" in your dashboard.
+
+**Your Immediate Next Steps:**
+
+1. **Log In to Your Dashboard:** [Link to Partner Portal]
+2. **Complete the [Silo_Name] Competency Quiz:** To ensure you understand our $10/$200 fintech model and the specific requirements for your role, please complete the short knowledge check.
+3. **Unlock Your First Tab:** Once you pass, your **[Silo_Tab_Name]** will be live, and you can begin generating your first professional introductions.
+
+**[Start Your Certification Quiz]**
+
+**The Referru Ethos:**
+We are the "Salesforce for Marketing." Whether you are referring a top-tier candidate for an HR role or a neighbor for home services, our platform provides the professional ledger and digital wallet to ensure you are paid for the value of your network.
+
+We look forward to seeing you in the marketplace.
+
+Best regards,
+
+**The Referru Team**
+
+---
+
+### **The Firebase Logic for the "Multi-Path" Email**
+
+To make this automated, your backend needs to track the "Entry Point" of every user.
+
+* **Step 1:** When a user signs up via a specific Job Post URL, the `source` and `initialRole` are saved to their `users` document.
+* **Step 2:** A Firebase Trigger (Cloud Function) detects the new user and pulls the specific `Silo_Name` and `Silo_Tab_Name` based on their `initialRole`.
+* **Step 3:** The email is sent via an integration (like SendGrid or Mailgun), populating the brackets `{{}}` with their specific career path.
