@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { collectionGroup, query, where, getDocs, doc, writeBatch } from 'firebase/firestore';
+import { collectionGroup, query, where, getDocs, doc, writeBatch, getDoc } from 'firebase/firestore';
 import { Loader2, Linkedin, Check, X, ShieldQuestion } from 'lucide-react';
 
 import { useFirestore } from '@/firebase';
@@ -48,7 +48,7 @@ function PartnerVettingTab() {
     fetchApplications();
   }, [firestore, toast]);
   
-  const handleDecision = async (application: PartnerApplication, newStatus: 'approved' | 'rejected') => {
+  const handleDecision = async (application: PartnerApplication, newStatus: 'approved' | 'denied') => {
     setIsSubmitting(application.id);
     try {
         const batch = writeBatch(firestore);
@@ -112,7 +112,7 @@ function PartnerVettingTab() {
                   <TableCell className="text-right space-x-2">
                       {isSubmitting === app.id ? <Loader2 className="animate-spin ml-auto" /> : (
                           <>
-                             <Button variant="destructive" size="icon" onClick={() => handleDecision(app, 'rejected')}>
+                             <Button variant="destructive" size="icon" onClick={() => handleDecision(app, 'denied')}>
                                   <X />
                               </Button>
                              <Button variant="default" size="icon" onClick={() => handleDecision(app, 'approved')}>

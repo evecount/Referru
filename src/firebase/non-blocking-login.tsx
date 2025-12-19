@@ -31,11 +31,11 @@ export function initiateEmailSignUp(authInstance: Auth, email: string, name: str
       
       // Determine the role based on the email address for testing purposes
       let role = 'partner';
-      if (email === 'admin@example.com') {
+      if (email.endsWith('@admin.com')) {
           role = 'admin';
-      } else if (email === 'brand@example.com') {
+      } else if (email.endsWith('@brand.com')) {
           role = 'brand';
-      } else if (email === 'sales@example.com') {
+      } else if (email.endsWith('@sales.com')) {
           role = 'sales';
       }
 
