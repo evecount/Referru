@@ -83,8 +83,8 @@ export default function GridPage() {
         return (
             <div className="flex flex-col items-center justify-center h-screen gap-4">
                 <p>You must be logged in to view this page.</p>
-                <Link href="/">
-                    <Button>Back to Home</Button>
+                <Link href="/dashboard">
+                    <Button>Back to Dashboard</Button>
                 </Link>
             </div>
         )
@@ -94,8 +94,8 @@ export default function GridPage() {
         return (
              <div className="flex flex-col items-center justify-center h-screen gap-4">
                 <p>Book not found.</p>
-                <Link href="/">
-                    <Button>Back to Library</Button>
+                <Link href="/dashboard">
+                    <Button>Back to Dashboard</Button>
                 </Link>
             </div>
         )
@@ -104,10 +104,10 @@ export default function GridPage() {
     return (
         <main className="p-4 md:p-8">
             <header className="mb-8">
-                 <Link href="/">
+                 <Link href="/dashboard">
                     <Button variant="outline" size="sm" className="mb-4">
                        <ArrowLeft className="mr-2" />
-                       Back to Library
+                       Back to Dashboard
                     </Button>
                 </Link>
                 <div className="flex items-center gap-3">
@@ -127,5 +127,3 @@ export default function GridPage() {
         </main>
     )
 }
-
-    
