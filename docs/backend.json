@@ -13,7 +13,7 @@
         "role": {
           "type": "string",
           "description": "The role of the user (brand, sales, partner).",
-          "format": "string"
+          "enum": ["brand", "sales", "partner"]
         },
         "email": {
           "type": "string",
@@ -27,6 +27,24 @@
         "brandId": {
           "type": "string",
           "description": "Reference to Brand (if user is a Salesperson). (Relationship: Brand 1:N User)"
+        },
+        "quizScore": {
+          "type": "number",
+          "description": "The score achieved by the user in the onboarding quiz."
+        },
+        "vettingStatus": {
+          "type": "string",
+          "description": "The status of the partner's professional vetting.",
+          "enum": ["pending", "approved", "denied"]
+        },
+        "isPastCustomer": {
+          "type": "boolean",
+          "description": "Indicates if the user is a past customer of a brand."
+        },
+        "tier": {
+          "type": "string",
+          "description": "The user's partner tier, determining their commission rates.",
+          "enum": ["community", "pro", "advocate"]
         }
       },
       "required": [
@@ -119,17 +137,41 @@
         "status": {
           "type": "string",
           "description": "The status of the lead (referred, appointment, sold).",
-          "format": "string"
+          "enum": ["referred", "appointment", "sold", "rejected"]
         },
         "referralId": {
           "type": "string",
           "description": "Unique referral ID for the lead, generated for tracking."
+        },
+        "isLeadFeeOwed": {
+          "type": "boolean"
+        },
+        "isSaleCommissionOwed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "claimedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "soldAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string"
         }
       },
       "required": [
         "id",
         "partnerId",
-        "salespersonId",
         "campaignId",
         "status",
         "referralId"
@@ -152,7 +194,7 @@
         "type": {
           "type": "string",
           "description": "The type of transaction (lead fee or sales commission).",
-          "format": "string"
+          "enum": ["lead_fee", "sale_commission"]
         },
         "amount": {
           "type": "number",
@@ -162,6 +204,12 @@
           "type": "string",
           "description": "The date of the transaction.",
           "format": "date-time"
+        },
+        "payerId": {
+            "type": "string"
+        },
+        "payeeId": {
+            "type": "string"
         }
       },
       "required": [
@@ -169,7 +217,9 @@
         "leadId",
         "type",
         "amount",
-        "date"
+        "date",
+        "payerId",
+        "payeeId"
       ]
     },
     "PartnerApplication": {
@@ -182,7 +232,7 @@
           "type": "string",
           "description": "Unique identifier for the partner application."
         },
-        "partnerId": {
+        "userId": {
           "type": "string",
           "description": "Reference to User (Partner). (Relationship: User 1:1 PartnerApplication)"
         },
@@ -193,12 +243,12 @@
         "status": {
           "type": "string",
           "description": "The status of the application (pending, approved, rejected).",
-          "format": "string"
+          "enum": ["pending", "approved", "rejected"]
         }
       },
       "required": [
         "id",
-        "partnerId",
+        "userId",
         "professionalCredentials",
         "status"
       ]

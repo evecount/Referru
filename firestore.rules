@@ -7,77 +7,86 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Helper: Get user data
+    // Helper: Get user data for the currently authenticated user
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    // Helper: Is the user an approved partner?
+    function isVettedPartner() {
+        let userData = getUserData();
+        return signedIn() && userData.role == 'partner' && userData.vettingStatus == 'approved';
     }
 
     // 1. Users Collection
     match /users/{userId} {
-      // a user can see other users' public profiles
+      // Any signed-in user can read public profile data.
       allow read: if signedIn(); 
-      // users can only create their own user document and edit their own profile
+      // Users can only create and update their own user document.
       allow write: if request.auth.uid == userId; 
     }
 
-    // Partner Applications can be created by any signed in user
-    // but only read by the user who created them.
-    // An admin or brand role would be needed to update the status to 'approved'
+    // 2. Partner Applications Subcollection
     match /users/{userId}/partnerApplications/{applicationId} {
+      // Users can create and read their own applications.
       allow read, write: if request.auth.uid == userId;
+      // An admin role would be needed to update the status to 'approved'
+      // This logic will be expanded later.
     }
     
-    // Brands can be read by anyone, but only created/updated by a user with the 'brand' role
+    // 3. Brands and Campaigns
     match /brands/{brandId} {
-      allow read: if true;
+      // All signed-in users can read brand and campaign info.
+      allow read: if signedIn();
+      // Only users with the 'brand' role who own the brand can write.
       allow write: if signedIn() && getUserData().role == 'brand' && request.auth.uid == brandId;
     }
 
-    // Campaigns can be read by anyone, but only created/updated by the brand owner
     match /brands/{brandId}/campaigns/{campaignId} {
-      allow read: if true;
+      allow read: if signedIn();
+      // The brandId in the campaign data must match the brand owner's ID.
       allow write: if signedIn() && getUserData().role == 'brand' && request.resource.data.brandId == brandId;
     }
 
-    // 2. Leads Collection (The Critical Logic)
+    // 4. Leads Collection (The Critical Logic)
     match /leads/{leadId} {
       
-      // Partners can see the leads THEY created
-      // Brands can see leads for THEIR campaigns
-      // Salespeople assigned to the lead can see it
+      // Partners, assigned Salespeople, and Brand owners can read the lead.
       allow read: if signedIn() && (
         resource.data.partnerId == request.auth.uid || 
-        resource.data.brandId == request.auth.uid ||
-        resource.data.salespersonId == request.auth.uid
+        resource.data.salespersonId == request.auth.uid ||
+        exists(/databases/$(database)/documents/brands/$(resource.data.brandId)) && get(/databases/$(database)/documents/brands/$(resource.data.brandId)).data.ownerId == request.auth.uid
       );
 
-      // Only vetted Partners can create a lead
-      allow create: if signedIn() && getUserData().role == 'partner' && getUserData().isVetted == true;
+      // Only vetted Partners can create a lead. This is a key part of the Triple-Gate.
+      allow create: if isVettedPartner();
 
-      // UPDATE RULES: The most important part
+      // UPDATE RULES: The most important part of the "Truth Engine"
       allow update: if signedIn() && (
-        // Salespeople can only update the lead to claim it or mark it as sold/complete
+        // A. Salespeople can claim a lead or mark it as sold/complete. They can only change specific fields.
         (getUserData().role == 'sales' && 
          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'salespersonId', 'claimedAt', 'completedAt', 'soldAt', 'isLeadFeeOwed', 'isSaleCommissionOwed'])) ||
         
-        // Brands can update if there's a dispute (or for other admin reasons)
-        (getUserData().role == 'brand' && resource.data.brandId == request.auth.uid) ||
+        // B. Brand owners can update a lead, perhaps for administrative reasons or disputes.
+        (getUserData().role == 'brand' && exists(/databases/$(database)/documents/brands/$(resource.data.brandId)) && get(/databases/$(database)/documents/brands/$(resource.data.brandId)).data.ownerId == request.auth.uid) ||
 
-        // Partners can update limited fields (perhaps adding a note, not changing status)
+        // C. Partners can update non-critical fields, like adding notes. They cannot change status.
         (getUserData().role == 'partner' && resource.data.partnerId == request.auth.uid && 
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes']))
       );
 
-      allow delete: if signedIn() && getUserData().role == 'brand' && resource.data.brandId == request.auth.uid;
+      // Only a Brand owner can delete a lead.
+      allow delete: if signedIn() && getUserData().role == 'brand' && exists(/databases/$(database)/documents/brands/$(resource.data.brandId)) && get(/databases/$(database)/documents/brands/$(resource.data.brandId)).data.ownerId == request.auth.uid;
     }
 
-    // 3. Transactions (Read-only for users, write-only for Cloud Functions)
+    // 5. Transactions (Read-only for clients, write-only for Cloud Functions)
     match /transactions/{transactionId} {
+      // Only the payer or the payee of a transaction can read it.
       allow read: if signedIn() && (
         resource.data.payerId == request.auth.uid || 
         resource.data.payeeId == request.auth.uid
       );
-      // Deny all client-side writes. Only Admin/Cloud Functions can create money records.
+      // DENY all client-side writes. This enforces the "Truth Engine" for finances.
       allow write: if false; 
     }
   }
