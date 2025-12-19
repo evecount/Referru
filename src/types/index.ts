@@ -70,3 +70,29 @@ export interface PartnerApplication {
     // We will often join the user's name for display purposes.
     userName?: string;
 }
+
+export interface Lead {
+  id: string;
+  status: 'submitted' | 'claimed' | 'appt_met' | 'sold' | 'disputed' | 'rejected';
+  ids: {
+    partnerId: string;
+    salespersonId: string | null;
+    brandId: string;
+    campaignId: string;
+  };
+  publicData: {
+    interests?: string[];
+    quizScore?: number;
+    partnerNotes?: string;
+  };
+  protectedData: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    email: string;
+  };
+  timeline: {
+    status: string;
+    timestamp: string;
+  }[];
+}
