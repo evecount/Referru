@@ -138,7 +138,6 @@ Based on the Quiz results, the Admin UI allows you to "Tier" the Partner.
 * **Silver Tier:** Passed the quiz. (Standard $10/$200).
 * **Gold Tier:** Passed with 100% + Verified LinkedIn Experience. (Unlocked higher commissions or "Override" bonuses).
 ---
-
 ### **Tiered Quiz System Addendum**
 
 To implement the omni-channel strategy, we need a **Tiered Quiz System**. These quizzes serve as the "Technological Gate" to ensure that whether someone is an HR pro or a student, they understand the **Referru Fintech Logic** ($10/$200 split) and how to use the dashboard before they get their links.
@@ -280,3 +279,60 @@ To make this automated, your backend needs to track the "Entry Point" of every u
 * **Step 1:** When a user signs up via a specific Job Post URL, the `source` and `initialRole` are saved to their `users` document.
 * **Step 2:** A Firebase Trigger (Cloud Function) detects the new user and pulls the specific `Silo_Name` and `Silo_Tab_Name` based on their `initialRole`.
 * **Step 3:** The email is sent via an integration (like SendGrid or Mailgun), populating the brackets `{{}}` with their specific career path.
+---
+
+### **The Partner Bio-Card & Asset Library Addendum**
+
+Since you are running an **omni-channel recruitment strategy** across HR, Marketing, and Strategic silos, the **Partner Bio-Card** is the ultimate "Trust Accelerator."
+
+In high-ticket industries like Real Estate or Insurance, a cold link feels like spam. The Bio-Card turns that link into a **digital warm introduction**.
+
+---
+
+### **1. The Partner Bio-Card: "The Digital Concierge"**
+
+This is a clean, mobile-optimized landing page that a lead sees *after* clicking the Partner’s Smart Link. It bridges the gap between the "Aunt" (who they trust) and the Brand (who they don't know yet).
+
+#### **The Layout (Top to Bottom):**
+
+* **The Trusted Face:** Partner’s professional headshot, name, and title (e.g., *"Mary Smith, Senior HR Consultant"*).
+* **The Personal Endorsement:** A short text block: *"I’ve personally vetted [Brand Name] for my own network. I'm connecting you with them because they specialize in exactly what you mentioned."*
+* **The "Why Them?" Section:** 3 Bullet points about the Brand (from your Asset Library).
+* **The Call to Action:** A simple form: *"Click here to have [Brand]'s specialist reach out to you."*
+* **The Privacy Seal:** *"Your info is only shared with [Brand]. Powered by Referru."*
+
+---
+
+### **2. The Smart Link Asset Library (The "Copy-Paste" Vault)**
+
+Inside each "Tab" (HR, Strategic, etc.), the Partner needs the right words. We provide a library of **Pre-Written Blurbs** so they don't have to think.
+
+| Asset Type | Tone / Style | Example Copy |
+| --- | --- | --- |
+| **The "Direct" Text** | Quick & Casual | "Hey [Name], I know you're looking for [Service]. I'm a partner with [Brand] and they are top-tier. Check out my link for a direct intro: [Bio-Card Link]" |
+| **The "HR" Professional** | Formal & Career-focused | "In my capacity as a recruiter, I've seen many firms, but [Brand] stands out for their [Benefit]. I've set up a concierge link for you here: [Bio-Card Link]" |
+| **The LinkedIn Post** | Authority-Building | "I’m proud to announce I’ve joined the Strategic Partner network for [Brand]. If my network needs a warm intro to their leadership, DM me or use my portal." |
+
+---
+
+### **3. Admin UI: The "Asset Manager"**
+
+In your **Master Admin Table**, under the "Brand Management" section, you control what goes into these libraries.
+
+* **The Builder:** You (or the Brand) upload the headshots and blurbs for each campaign.
+* **Template Logic:** You can set "Global Blurbs" that apply to all silos, or "Silo-Specific Blurbs" that only appear for the HR or Strategic partners.
+
+---
+
+### **4. Firebase Logic: The "Identity" Injection**
+
+For the Bio-Card to be "Smart," it must dynamically pull data from two different collections in Firebase.
+
+> **The Master Prompt Logic:**
+> "Create a `bio_cards` route that takes a `partnerId` and `campaignId`.
+> 1. Fetch `partnerName`, `title`, and `photoURL` from the `users` collection.
+> 2. Fetch `brandLogo`, `brandValueProps`, and `brandColor` from the `campaigns` collection.
+> 3. Render a unified landing page that combines these two identities.
+> 4. When the form is submitted, the resulting `lead` must automatically be tagged with both the `partnerId` and `brandId`."
+> 
+> 
