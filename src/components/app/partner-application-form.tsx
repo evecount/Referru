@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState } from 'react';
@@ -6,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Loader2 } from 'lucide-react';
-import { collection } from 'firebase/firestore';
+import { collection, updateDoc, doc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -16,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore } from '@/firebase';
 import type { UserProfile } from '@/types';
-import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 const applicationSchema = z.object({
   professionalBio: z.string().min(50, { message: 'Please provide a detailed bio of at least 50 characters.' }),
@@ -40,7 +39,7 @@ export function PartnerApplicationForm({ userProfile }: PartnerApplicationFormPr
   const onSubmit = async (values: z.infer<typeof applicationSchema>) => {
     setIsLoading(true);
     
-    if (!firestore) {
+    if (!firestore || !userProfile) {
         toast({ variant: 'destructive', title: 'Database service not available.'});
         setIsLoading(false);
         return;
@@ -49,20 +48,24 @@ export function PartnerApplicationForm({ userProfile }: PartnerApplicationFormPr
     try {
       const applicationData = {
         userId: userProfile.id,
-        professionalCredentials: `${values.professionalBio}\n\nLinkedIn: ${values.linkedinUrl}`,
         status: 'pending',
         createdAt: Date.now(),
+        professionalBio: values.professionalBio,
+        linkedinUrl: values.linkedinUrl,
       };
       // Use non-blocking write for the application itself
       addDocumentNonBlocking(collection(firestore, `users/${userProfile.id}/partnerApplications`), applicationData);
+
+      // Also update the main user profile to set the status to pending
+      const userDocRef = doc(firestore, 'users', userProfile.id);
+      updateDocumentNonBlocking(userDocRef, { vettingStatus: 'pending' });
 
       toast({
         title: 'Application Submitted!',
         description: 'We have received your application and will review it shortly.',
       });
-      // No need to manually refresh, the real-time listener in PartnerGate will do it.
-      // The user's status will be updated via a cloud function trigger (to be built)
-
+      // The real-time listener in PartnerGate on the user doc will automatically update the UI.
+      
     } catch (error: any) {
       console.error('Application submission error:', error);
       toast({
@@ -128,5 +131,3 @@ export function PartnerApplicationForm({ userProfile }: PartnerApplicationFormPr
     </Card>
   );
 }
-
-    

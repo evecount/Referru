@@ -1,4 +1,3 @@
-
 'use client';
 import {
   Auth,
@@ -23,7 +22,7 @@ export function initiateEmailSignUp(authInstance: Auth, email: string, password:
           name: name,
           email: user.email,
           role: 'partner', // Default role on sign-up
-          vettingStatus: 'pending', // New users start here to go through the application gate
+          vettingStatus: 'new', // New users have not applied yet.
           createdAt: Date.now(),
         };
         // This is a critical write, but we follow the non-blocking pattern
@@ -56,5 +55,3 @@ export function initiateEmailSignIn(authInstance: Auth, email: string, password:
         console.error("Auth sign-in error:", authError);
     });
 }
-
-    

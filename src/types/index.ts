@@ -1,4 +1,3 @@
-
 export interface FlashcardType {
   question: string;
   answer: string;
@@ -51,11 +50,11 @@ export interface Connection {
 
 export interface UserProfile {
     id: string;
-    role: 'brand' | 'sales' | 'partner';
+    role: 'brand' | 'sales' | 'partner' | 'admin';
     email: string;
     name: string;
     quizScore?: number;
-    vettingStatus: 'pending' | 'approved' | 'denied';
+    vettingStatus: 'new' | 'pending' | 'approved' | 'denied';
     isPastCustomer?: boolean;
     tier?: 'community' | 'pro' | 'advocate';
     brandId?: string;
@@ -64,7 +63,8 @@ export interface UserProfile {
 export interface PartnerApplication {
     id: string;
     userId: string;
-    professionalCredentials: string;
+    professionalBio: string;
+    linkedinUrl: string;
     status: 'pending' | 'approved' | 'rejected';
     createdAt: number;
 }
