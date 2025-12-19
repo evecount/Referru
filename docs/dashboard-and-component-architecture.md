@@ -55,23 +55,25 @@ The admin's job is **Marketplace Integrity**. They are the "Judge" and the "Acqu
 
 #### **B. The Partner Dashboard: "The Earnings Engine"**
 
-Their goal is **Passive/Active Income** and **Trust**.
+Their goal is **Passive/Active Income** and **Trust**. The UI is centered around a "Toolbox" with **"Smart Links"** and **"Asset Cards."** Each brand they are approved for gets a card that acts as a mini-business-in-a-box.
 
-*   **The Referral Toolbox:** A section where they grab "Smart Links" that are already pre-qualified.
-*   **The Live Pipeline:** A vertical or horizontal visual tracker for every person they’ve referred.
-*   **The Dividend Wallet:** A specific view showing their $10 "In-Review" earnings vs. $200 "Confirmed" earnings.
-*   **The Share Center:** A clean UI to copy links or QR codes for different brands.
-*   **The Ledger:** A simple list showing:
-    *   *John D.* -> **Status:** Claimed ($10 Pending)
-    *   *Sarah K.* -> **Status:** Sold ($200 Earned)
-*   **The "Nudge" Feature:** A button to send a pre-written text to their referral: *"Hey Sarah, just checking if the Solar guy reached out yet!"*
+*   **The Fintech Wallet Summary:** A prominent card at the top showing:
+    *   **Available Now:** Money they can cash out.
+    *   **In Transit:** The $10s from recent appointments.
+    *   **Pipeline Value:** Potential earnings from leads in the funnel.
+*   **The Referral Toolbox (The Core Product):**
+    *   **Smart Link Generator:** A unique URL (`referru.co/aunt-mary/solar-pro`) with a dropdown to add tracking for different channels (Email, LinkedIn, Text).
+    *   **The "What to Say" Blurbs:** Pre-written copy for personal and professional contexts to make sharing easy and non-salesy.
+*   **The Live Pipeline (The "Nudge" Center):**
+    *   A real-time list of their active referrals with clear status indicators (`Pending Claim`, `Claimed by [Salesperson Name]`, `Appt. Met`).
+    *   A **"Nudge Salesperson"** button appears on stalled leads, allowing the Partner to advocate for their referral.
 
 #### **C. The Salesperson Dashboard: "The Opportunity Marketplace"**
 
 The salesperson needs to see the lead as a valuable asset they are "buying" for $10.
 
-*   **The Lead Feed (The Marketplace):**
-    *   **The "Blind" Lead Card (Before Claiming):** Focuses on **Intent Score** and **Context**.
+*   **The Lead Feed (The "Blind" Marketplace):**
+    *   **The "Blind" Lead Card (Before Claiming):** Focuses on **Intent Score** and **Context** to prove value.
         *   **Header:** "High-Intent Referral for [Brand Name]"
         *   **Intent Snapshot:** Quiz Score, Referrer Tier (e.g., "Vetted Pro"), Submission Date.
         *   **Context Blurb:** A summary from the Partner.
