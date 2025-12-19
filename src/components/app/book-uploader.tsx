@@ -8,13 +8,9 @@ import { useToast } from '@/hooks/use-toast';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
 import { collection, addDoc } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL, getStorage } from 'firebase/storage';
 import type { User } from 'firebase/auth';
-import { useFirestore } from '@/firebase';
-import { getStorage } from 'firebase/storage';
-import { app } from '@/lib/firebase'; // Temporary for storage until full migration
-
-const storage = getStorage(app);
+import { useFirestore, useFirebaseApp } from '@/firebase';
 
 interface BookUploaderProps {
     user: User;
@@ -26,6 +22,8 @@ export function BookUploader({ user, onUploadSuccess }: BookUploaderProps) {
     const [uploadProgress, setUploadProgress] = useState(0);
     const { toast } = useToast();
     const firestore = useFirestore();
+    const app = useFirebaseApp();
+    const storage = getStorage(app);
 
     const onDrop = async (acceptedFiles: File[]) => {
         const file = acceptedFiles[0];
@@ -117,5 +115,3 @@ export function BookUploader({ user, onUploadSuccess }: BookUploaderProps) {
         </div>
     );
 }
-
-    
