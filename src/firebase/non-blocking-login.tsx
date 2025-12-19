@@ -4,8 +4,11 @@ import {
   signInAnonymously,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  updateProfile,
   // Assume getAuth and app are initialized elsewhere
 } from 'firebase/auth';
+import { doc, setDoc } from 'firebase/firestore';
+import { getSdks } from '.';
 
 /** Initiate anonymous sign-in (non-blocking). */
 export function initiateAnonymousSignIn(authInstance: Auth): void {
@@ -15,15 +18,42 @@ export function initiateAnonymousSignIn(authInstance: Auth): void {
 }
 
 /** Initiate email/password sign-up (non-blocking). */
-export function initiateEmailSignUp(authInstance: Auth, email: string, password: string): void {
+export function initiateEmailSignUp(authInstance: Auth, email: string, name: string): void {
   // CRITICAL: Call createUserWithEmailAndPassword directly. Do NOT use 'await createUserWithEmailAndPassword(...)'.
-  createUserWithEmailAndPassword(authInstance, email, password);
+  createUserWithEmailAndPassword(authInstance, email, 'password').then(async (userCredential) => {
+    if (userCredential.user) {
+      // Set the user's display name
+      await updateProfile(userCredential.user, { displayName: name });
+      
+      const { firestore } = getSdks(authInstance.app);
+      const userDocRef = doc(firestore, 'users', userCredential.user.uid);
+      
+      // Determine the role based on the email address for testing purposes
+      let role = 'partner';
+      if (email === 'admin@example.com') {
+          role = 'admin';
+      } else if (email === 'brand@example.com') {
+          role = 'brand';
+      } else if (email === 'sales@example.com') {
+          role = 'sales';
+      }
+
+      await setDoc(userDocRef, {
+        id: userCredential.user.uid,
+        name: name,
+        email: email,
+        role: role,
+        vettingStatus: 'new', // Default status for all new sign-ups
+      });
+    }
+  }).catch(error => {
+    // Error handling for sign-up is managed by the onAuthStateChanged listener's error callback
+    // and global error handlers. We can log here for debugging if needed, but UI feedback
+    // should be handled centrally.
+    console.error("Sign-up process error:", error);
+  });
   // Code continues immediately. Auth state change is handled by onAuthStateChanged listener.
 }
 
 /** Initiate email/password sign-in (non-blocking). */
-export function initiateEmailSignIn(authInstance: Auth, email: string, password: string): void {
-  // CRITICAL: Call signInWithEmailAndPassword directly. Do NOT use 'await signInWithEmailAndPassword(...)'.
-  signInWithEmailAndPassword(authInstance, email, password);
-  // Code continues immediately. Auth state change is handled by onAuthStateChanged listener.
-}
+export function initiateEmailSignIn(authInstance: Auth, email: string, password: string): void

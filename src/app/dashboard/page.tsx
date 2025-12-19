@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound, BrainCircuit } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound, BrainCircuit, Briefcase } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { type User } from 'firebase/auth';
 import { useForm } from 'react-hook-form';
@@ -440,7 +440,7 @@ function AuthForm() {
             initiateEmailSignIn(auth, values.email, values.password);
         } else {
             // Sign Up
-            initiateEmailSignUp(auth, values.email, values.password, values.name);
+            initiateEmailSignUp(auth, values.email, values.name);
         }
         toast({ title: "Processing...", description: `Attempting to ${isSigningIn ? 'sign you in' : 'create your account'}. Check for a confirmation.`});
         
@@ -579,11 +579,10 @@ const BookSelectionScreen = ({ onSelectBook }: {
                 <div className="w-full max-w-5xl">
                     <PartnerGate userProfile={userProfile}>
                         {/* This content is shown only to approved partners */}
-                        <BookUploader user={user} onUploadSuccess={() => fetchBooks(user.uid)} />
                         <Card className="mt-8">
                             <CardHeader>
-                                <CardTitle className="flex items-center gap-2"><Library /> Training Materials</CardTitle>
-                                <CardDescription>Select a document to review.</CardDescription>
+                                <CardTitle className="flex items-center gap-2"><Briefcase /> Active Campaigns</CardTitle>
+                                <CardDescription>Select a campaign to review materials and generate your smart link.</CardDescription>
                             </CardHeader>
                             <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             {isLoading ? (
@@ -603,19 +602,19 @@ const BookSelectionScreen = ({ onSelectBook }: {
                                                     className="w-full"
                                                     onClick={() => onSelectBook(book)}
                                                 >
-                                                    Study
+                                                    Review Materials
                                                 </Button>
                                                 <Link href={`/grid/${book.id}`} className="w-full">
                                                     <Button variant="outline" className="w-full">
                                                         <BrainCircuit />
-                                                        Grid
+                                                        View Intel
                                                     </Button>
                                                 </Link>
                                             </CardFooter>
                                         </Card>
                                     ))
                             ) : (
-                                <p className="text-center text-muted-foreground p-8 col-span-full">Your library is empty. Upload your first training document to get started!</p>
+                                <p className="text-center text-muted-foreground p-8 col-span-full">There are no active campaigns available to you yet.</p>
                             )}
                             </CardContent>
                         </Card>
