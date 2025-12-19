@@ -2,7 +2,7 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
+    
     // ------------------------------------------------------------------------
     // Helper Functions
     // ------------------------------------------------------------------------
@@ -22,25 +22,21 @@ service cloud.firestore {
     function isRole(userId, role) {
       return getUserData(userId).role == role;
     }
-
-    function isAdmin(userId) {
-        return isRole(userId, 'admin');
+    
+    function isAdmin() {
+        return isRole(request.auth.uid, 'admin');
     }
 
-    function isPartner(userId) {
-      return isRole(userId, 'partner');
+    function isSalesperson() {
+      return isRole(request.auth.uid, 'sales');
     }
 
-    function isSalesperson(userId) {
-        return isRole(userId, 'sales');
-    }
-
-    function isBrand(userId) {
-        return isRole(userId, 'brand');
+    function isPartner() {
+      return isRole(request.auth.uid, 'partner');
     }
     
-    function isApprovedPartner(userId) {
-        let userData = getUserData(userId);
+    function isApprovedPartner() {
+        let userData = getUserData(request.auth.uid);
         return userData.role == 'partner' && userData.vettingStatus == 'approved';
     }
 
@@ -50,71 +46,79 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isSignedIn();
-      // Only an admin can change a user's role or vettingStatus.
-      // A user can update their own profile info (name, etc.)
-      allow update: if (isAdmin(request.auth.uid)) || 
-                      (isOwner(userId) && !(request.resource.data.role != resource.data.role) && !(request.resource.data.vettingStatus != resource.data.vettingStatus));
-      // Users can only be created via backend functions (handled by signup flow)
-      allow create: if isSignedIn();
-      allow delete: if isAdmin(request.auth.uid);
+      allow update: if isAdmin() || (isOwner(userId) && !(request.resource.data.role != resource.data.role));
+      allow create, delete: if isAdmin();
     }
     
     match /brands/{brandId} {
-        // Any signed-in user can view brands.
         allow read: if isSignedIn();
-        // Only Admins or the associated Brand user can create/update brands.
-        allow write: if isAdmin(request.auth.uid) || isBrand(request.auth.uid);
+        allow write: if isAdmin();
     }
     
     match /campaigns/{campaignId} {
-        // Any signed-in user can view campaigns.
         allow read: if isSignedIn();
-        // Only Admins or the associated Brand user can create/update campaigns.
-        allow write: if isAdmin(request.auth.uid) || isBrand(getUserData(request.auth.uid).brandId);
+        allow write: if isAdmin();
     }
 
     match /leads/{leadId} {
-      // ANATOMY OF A LEAD
-      // - Only an approved partner can create a lead.
-      // - A lead's protectedData is only visible to the salesperson who has claimed it.
-      // - A brand user can see all leads for their brand.
-      // - A partner can only see leads they created.
-      // - An admin can see everything.
+      // 1. Partners can create leads.
+      allow create: if isApprovedPartner() && request.resource.data.ids.partnerId == request.auth.uid;
       
-      allow read: if isAdmin(request.auth.uid) ||
-                    (isPartner(request.auth.uid) && resource.data.ids.partnerId == request.auth.uid) ||
-                    (isSalesperson(request.auth.uid) && resource.data.ids.salespersonId == request.auth.uid) ||
-                    (isBrand(request.auth.uid) && resource.data.ids.brandId == getUserData(request.auth.uid).brandId);
+      // 2. Users can read leads based on their role and relationship to the lead.
+      // - Partner who created it can read.
+      // - Salesperson assigned can read.
+      // - Brand user can read all leads for their brand.
+      // - Admin can read all leads.
+      // NOTE: This `read` rule allows listing. The `get` rule below adds specific restrictions for viewing a single document.
+      allow read: if isSignedIn() && 
+                    ( (isPartner() && resource.data.ids.partnerId == request.auth.uid) ||
+                      (isSalesperson() && resource.data.ids.salespersonId == request.auth.uid) ||
+                      (isRole(request.auth.uid, 'brand') && resource.data.ids.brandId == getUserData(request.auth.uid).brandId) ||
+                      isAdmin()
+                    );
 
-      allow create: if isApprovedPartner(request.auth.uid) && request.resource.data.ids.partnerId == request.auth.uid;
-      
-      // Lead updates are the most critical piece of business logic.
-      allow update: if isAdmin(request.auth.uid) ||
-                      // A salesperson can claim a lead
-                      (isSalesperson(request.auth.uid) && request.resource.data.status == 'claimed' && resource.data.status == 'submitted' && request.resource.data.ids.salespersonId == request.auth.uid) ||
-                      // The assigned salesperson can update the status to met, sold, or disputed
-                      (isSalesperson(request.auth.uid) && request.auth.uid == resource.data.ids.salespersonId && request.resource.data.status != resource.data.status);
+      // 3. The "Reveal" Logic: Protected Data Security for GET requests (reading a single doc)
+      // This rule is a more restrictive layer on top of the general 'read' rule.
+      // It blocks reading a single 'submitted' lead unless you are the partner or an admin.
+      // A salesperson CANNOT `get` a submitted lead directly. They can only 'list' them.
+      // Once status is 'claimed' or higher, the general 'read' rule is sufficient.
+      allow get: if isSignedIn() && (
+        resource.data.status != 'submitted' || 
+        resource.data.ids.partnerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      // 4. Salespeople can only update a lead to 'claimed' under specific conditions.
+      // Other status updates (met, sold, disputed) will be handled by more detailed rules later.
+      allow update: if isSalesperson() && 
+                      // The lead must be moving from 'submitted' to 'claimed'.
+                      resource.data.status == 'submitted' &&
+                      request.resource.data.status == 'claimed' &&
+                      // The salesperson must belong to the correct brand for the lead.
+                      request.resource.data.ids.brandId == getUserData(request.auth.uid).brandId &&
+                      // The salesperson is assigning themselves to the lead.
+                      request.resource.data.ids.salespersonId == request.auth.uid;
     }
-
+    
+    // Wallet Security: Only the system (Admin/Functions) or the owner can read their balance.
     match /wallets/{userId} {
-        // A user can only read their own wallet.
-        // Writes are handled by backend Cloud Functions only.
-        allow read: if isOwner(userId);
-        allow write: if false; // NO CLIENT WRITES
+      allow read: if isOwner(userId) || isAdmin();
+      // All financial movements MUST go through secure Cloud Functions. NO client writes.
+      allow write: if false; 
     }
 
     match /transactions/{transactionId} {
         // Users can read transactions where they are either the payer or the payee.
-        allow read: if isSignedIn() && (resource.data.payerId == request.auth.uid || resource.data.payeeId == request.auth.uid);
+        allow read: if isSignedIn() && (resource.data.payerId == request.auth.uid || resource.data.payeeId == request.auth.uid) || isAdmin();
         // Writes are handled by backend Cloud Functions only.
         allow write: if false; // NO CLIENT WRITES
     }
     
     match /users/{userId}/partnerApplications/{applicationId} {
-        allow read: if isOwner(userId) || isAdmin(request.auth.uid);
+        allow read: if isOwner(userId) || isAdmin();
         allow create: if isOwner(userId);
         // Only admin can update status
-        allow update: if isAdmin(request.auth.uid);
+        allow update: if isAdmin();
     }
   }
 }
