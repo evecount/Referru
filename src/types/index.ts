@@ -61,10 +61,12 @@ export interface UserProfile {
 }
 
 export interface PartnerApplication {
-    id: string;
+    id: string; // Firestore document ID
     userId: string;
     professionalBio: string;
     linkedinUrl: string;
     status: 'pending' | 'approved' | 'rejected';
     createdAt: number;
+    // We will often join the user's name for display purposes.
+    userName?: string;
 }

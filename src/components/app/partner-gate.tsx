@@ -54,7 +54,8 @@ export function PartnerGate({ userProfile, children }: PartnerGateProps) {
           </CardContent>
         </Card>
       );
-
+    
+    case 'new':
     default:
       // This covers new users who haven't applied yet.
       return <PartnerApplicationForm userProfile={userProfile} />;
