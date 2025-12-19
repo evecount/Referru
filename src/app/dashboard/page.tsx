@@ -419,7 +419,7 @@ const authFormSchema = z.object({
   name: z.string().min(2, { message: "Please enter your name." }),
 });
 
-function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
+function AuthForm() {
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [isSigningIn, setIsSigningIn] = useState(true);
@@ -431,6 +431,10 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
     });
     
     const handleAuthAction = async (values: z.infer<typeof authFormSchema>) => {
+        if (!auth) {
+            toast({ variant: 'destructive', title: 'Authentication service not available.'});
+            return;
+        }
         setIsLoading(true);
         if (isSigningIn) {
             // Sign In
@@ -439,9 +443,10 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
             // Sign Up
             initiateEmailSignUp(auth, values.email, values.password, values.name);
         }
-        toast({ title: "Processing...", description: `Attempting to ${isSigningIn ? 'sign you in' : 'create your account'}.`});
+        toast({ title: "Processing...", description: `Attempting to ${isSigningIn ? 'sign you in' : 'create your account'}. Check for a confirmation.`});
         
-        setTimeout(() => setIsLoading(false), 2000); // Simulate processing
+        // The UI gives feedback, but doesn't block. The auth state listener will handle the result.
+        setTimeout(() => setIsLoading(false), 2000); 
     };
 
 
@@ -495,7 +500,7 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
                             )} />
                              <FormField control={form.control} name="password" render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Password</LabelLabel>
+                                    <FormLabel>Password</FormLabel>
                                     <FormControl><Input type="password" placeholder="••••••••" {...field} /></FormControl>
                                     <FormMessage />
                                 </FormItem>
@@ -514,10 +519,8 @@ function AuthForm({ onAuthSuccess }: { onAuthSuccess: () => void }) {
     );
 }
 
-const BookSelectionScreen = ({ onSelectBook, onSignIn, onSignOut }: { 
+const BookSelectionScreen = ({ onSelectBook }: { 
     onSelectBook: (book: Textbook) => void,
-    onSignIn: () => void,
-    onSignOut: () => void
 }) => {
     const { user, isUserLoading } = useUser();
     const [books, setBooks] = useState<Textbook[]>([]);
@@ -625,7 +628,7 @@ const BookSelectionScreen = ({ onSelectBook, onSignIn, onSignOut }: {
                         <CardTitle>Join the Referru Partner Program</CardTitle>
                         <CardDescription>Sign in or create an account to get started.</CardDescription>
                     </CardHeader>
-                    <AuthForm onAuthSuccess={() => {}} />
+                    <AuthForm />
                  </Card>
             )}
         </main>
@@ -641,20 +644,6 @@ export default function DashboardPage() {
   
   // This state is temporary, until we can pass the real library down
   const [library, setLibrary] = useState<Textbook[]>([]);
-  
-  const handleSignIn = async () => {
-    // This is now handled by the AuthForm
-  }
-
-  const handleSignOut = async () => {
-    if (!auth) return;
-    try {
-        await auth.signOut();
-    } catch (error) {
-         console.error("Sign out error:", error);
-         toast({ variant: 'destructive', title: 'Sign-out Failed' })
-    }
-  }
 
   const handleSelectBook = async (book: Textbook) => {
     try {
@@ -698,8 +687,8 @@ export default function DashboardPage() {
   return (
       <BookSelectionScreen 
           onSelectBook={handleSelectBook}
-          onSignIn={handleSignIn} 
-          onSignOut={handleSignOut}
        />
    );
 }
+
+    
