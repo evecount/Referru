@@ -96,3 +96,23 @@ export interface Lead {
     timestamp: string;
   }[];
 }
+
+
+export interface Wallet {
+    id: string; // Corresponds to user UID
+    userId: string;
+    availableBalance: number;
+    pendingBalance: number;
+    currency: 'SGD';
+}
+
+export interface Transaction {
+    id: string;
+    type: 'lead_fee' | 'sale_commission' | 'payout' | 'dividend_bonus';
+    status: 'pending' | 'cleared' | 'failed' | 'disputed';
+    amount: number;
+    timestamp: any; // Firestore ServerTimestamp
+    payerId: string;
+    payeeId: string;
+    leadId: string;
+}

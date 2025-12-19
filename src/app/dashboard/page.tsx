@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound, BrainCircuit, Briefcase } from 'lucide-react';
+import { Loader2, ArrowLeft, ArrowRight, Book, Library, LogIn, LogOut, Mail, KeyRound, BrainCircuit, Briefcase, Wallet } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { type User } from 'firebase/auth';
 import { useForm } from 'react-hook-form';
@@ -36,6 +36,7 @@ import { findConnections } from '@/ai/flows/find-connections-flow';
 import { initiateEmailSignIn, initiateEmailSignUp } from '@/firebase';
 import { PartnerGate } from '@/components/app/partner-gate';
 import { AppHeader } from '@/components/app/app-header';
+import { WalletDashboard } from '@/components/app/wallet-dashboard';
 
 type StudySession = {
   pdfSource: string;
@@ -579,45 +580,48 @@ const BookSelectionScreen = ({ onSelectBook }: {
                 <div className="w-full max-w-5xl">
                     <PartnerGate userProfile={userProfile}>
                         {/* This content is shown only to approved partners */}
-                        <Card className="mt-8">
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2"><Briefcase /> Active Campaigns</CardTitle>
-                                <CardDescription>Select a campaign to review materials and generate your smart link.</CardDescription>
-                            </CardHeader>
-                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {isLoading ? (
-                                    <div className="flex items-center justify-center p-8 col-span-full">
-                                        <Loader2 className="animate-spin text-primary h-8 w-8" />
-                                    </div>
-                            ) : books.length > 0 ? (
-                                    books.map(book => (
-                                        <Card key={book.id} className="flex flex-col">
-                                            <CardContent className="p-4 flex-grow flex items-start gap-3">
-                                                <Book className="text-primary mt-1" />
-                                                <span className="font-semibold">{book.title}</span>
-                                            </CardContent>
-                                            <CardFooter className="p-2 border-t flex gap-2">
-                                                <Button 
-                                                    variant="secondary"
-                                                    className="w-full"
-                                                    onClick={() => onSelectBook(book)}
-                                                >
-                                                    Review Materials
-                                                </Button>
-                                                <Link href={`/grid/${book.id}`} className="w-full">
-                                                    <Button variant="outline" className="w-full">
-                                                        <BrainCircuit />
-                                                        View Intel
-                                                    </Button>
-                                                </Link>
-                                            </CardFooter>
-                                        </Card>
-                                    ))
-                            ) : (
-                                <p className="text-center text-muted-foreground p-8 col-span-full">There are no active campaigns available to you yet.</p>
-                            )}
-                            </CardContent>
-                        </Card>
+                        <Tabs defaultValue="campaigns" className="w-full">
+                             <TabsList className="mb-4">
+                                <TabsTrigger value="campaigns">Campaigns</TabsTrigger>
+                                <TabsTrigger value="wallet">Wallet</TabsTrigger>
+                             </TabsList>
+                             <TabsContent value="campaigns">
+                                 <Card>
+                                    <CardHeader>
+                                        <CardTitle className="flex items-center gap-2"><Briefcase /> Active Campaigns</CardTitle>
+                                        <CardDescription>Select a campaign to generate your smart link.</CardDescription>
+                                    </CardHeader>
+                                    <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    {isLoading ? (
+                                            <div className="flex items-center justify-center p-8 col-span-full">
+                                                <Loader2 className="animate-spin text-primary h-8 w-8" />
+                                            </div>
+                                    ) : books.length > 0 ? (
+                                            books.map(book => (
+                                                <Card key={book.id} className="flex flex-col">
+                                                    <CardContent className="p-4 flex-grow flex items-center gap-3">
+                                                        <Book className="text-primary mt-1" />
+                                                        <span className="font-semibold">{book.title}</span>
+                                                    </CardContent>
+                                                    <CardFooter className="p-2 border-t flex gap-2">
+                                                        <Link href={`/bio/${user.uid}/${book.id}`} className="w-full">
+                                                            <Button variant="default" className="w-full">
+                                                                Generate Link
+                                                            </Button>
+                                                        </Link>
+                                                    </CardFooter>
+                                                </Card>
+                                            ))
+                                    ) : (
+                                        <p className="text-center text-muted-foreground p-8 col-span-full">There are no active campaigns available to you yet.</p>
+                                    )}
+                                    </CardContent>
+                                </Card>
+                            </TabsContent>
+                            <TabsContent value="wallet">
+                                <WalletDashboard userId={user.uid} />
+                            </TabsContent>
+                        </Tabs>
                     </PartnerGate>
                 </div>
             ) : (

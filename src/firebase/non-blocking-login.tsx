@@ -9,6 +9,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { getSdks } from '.';
+import { addDocumentNonBlocking } from './non-blocking-updates';
 
 /** Initiate anonymous sign-in (non-blocking). */
 export function initiateAnonymousSignIn(authInstance: Auth): void {
@@ -44,6 +45,15 @@ export function initiateEmailSignUp(authInstance: Auth, email: string, name: str
         email: email,
         role: role,
         vettingStatus: 'new', // Default status for all new sign-ups
+      });
+
+      // Initialize the user's wallet
+      const walletRef = doc(firestore, 'wallets', userCredential.user.uid);
+      await setDoc(walletRef, {
+          availableBalance: 0,
+          pendingBalance: 0,
+          currency: 'SGD',
+          userId: userCredential.user.uid
       });
     }
   }).catch(error => {

@@ -20,7 +20,8 @@ service cloud.firestore {
     }
 
     function isRole(userId, role) {
-      return getUserData(userId).role == role;
+      let userData = getUserData(userId);
+      return userData.role == role;
     }
     
     function isAdmin() {
@@ -46,17 +47,21 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isSignedIn();
+      // Allow user to update their own profile, but NOT change their role.
+      // Allow admin to update anything.
       allow update: if isAdmin() || (isOwner(userId) && !(request.resource.data.role != resource.data.role));
       allow create, delete: if isAdmin();
     }
     
     match /brands/{brandId} {
         allow read: if isSignedIn();
+        // Only admins can create/update/delete brands.
         allow write: if isAdmin();
     }
     
     match /campaigns/{campaignId} {
         allow read: if isSignedIn();
+        // Only admins can create/update/delete campaigns.
         allow write: if isAdmin();
     }
 
@@ -69,7 +74,6 @@ service cloud.firestore {
       // - Salesperson assigned can read.
       // - Brand user can read all leads for their brand.
       // - Admin can read all leads.
-      // NOTE: This `read` rule allows listing. The `get` rule below adds specific restrictions for viewing a single document.
       allow read: if isSignedIn() && 
                     ( (isPartner() && resource.data.ids.partnerId == request.auth.uid) ||
                       (isSalesperson() && resource.data.ids.salespersonId == request.auth.uid) ||
@@ -77,47 +81,56 @@ service cloud.firestore {
                       isAdmin()
                     );
 
-      // 3. The "Reveal" Logic: Protected Data Security for GET requests (reading a single doc)
-      // This rule is a more restrictive layer on top of the general 'read' rule.
-      // It blocks reading a single 'submitted' lead unless you are the partner or an admin.
-      // A salesperson CANNOT `get` a submitted lead directly. They can only 'list' them.
-      // Once status is 'claimed' or higher, the general 'read' rule is sufficient.
-      allow get: if isSignedIn() && (
-        resource.data.status != 'submitted' || 
-        resource.data.ids.partnerId == request.auth.uid ||
+      // 3. Update logic for leads
+      allow update: if isSignedIn() && (
+        
+        // A) Salesperson can claim a lead
+        ( isSalesperson() && 
+          resource.data.status == 'submitted' &&
+          request.resource.data.status == 'claimed' &&
+          request.resource.data.ids.brandId == getUserData(request.auth.uid).brandId &&
+          request.resource.data.ids.salespersonId == request.auth.uid
+        ) ||
+
+        // B) Assigned salesperson can update the status to met, sold, or rejected
+        ( isSalesperson() &&
+          resource.data.ids.salespersonId == request.auth.uid &&
+          (
+             (resource.data.status == 'claimed' && request.resource.data.status == 'appt_met') ||
+             (resource.data.status == 'appt_met' && request.resource.data.status == 'sold') ||
+             (request.resource.data.status != 'sold' && request.resource.data.status != 'rejected' && request.resource.data.status == 'rejected')
+          )
+        ) ||
+        
+        // C) Admin can update anything (e.g., for dispute resolution)
         isAdmin()
       );
-
-      // 4. Salespeople can only update a lead to 'claimed' under specific conditions.
-      // Other status updates (met, sold, disputed) will be handled by more detailed rules later.
-      allow update: if isSalesperson() && 
-                      // The lead must be moving from 'submitted' to 'claimed'.
-                      resource.data.status == 'submitted' &&
-                      request.resource.data.status == 'claimed' &&
-                      // The salesperson must belong to the correct brand for the lead.
-                      request.resource.data.ids.brandId == getUserData(request.auth.uid).brandId &&
-                      // The salesperson is assigning themselves to the lead.
-                      request.resource.data.ids.salespersonId == request.auth.uid;
     }
     
-    // Wallet Security: Only the system (Admin/Functions) or the owner can read their balance.
     match /wallets/{userId} {
+      // A user can only read their own wallet. Admin can read any wallet.
       allow read: if isOwner(userId) || isAdmin();
-      // All financial movements MUST go through secure Cloud Functions. NO client writes.
+      
+      // NOBODY can write directly to a wallet. All balance changes must be
+      // handled by secure, backend Cloud Functions that are triggered by
+      // lead status changes or withdrawals. This prevents tampering.
       allow write: if false; 
     }
 
     match /transactions/{transactionId} {
-        // Users can read transactions where they are either the payer or the payee.
-        allow read: if isSignedIn() && (resource.data.payerId == request.auth.uid || resource.data.payeeId == request.auth.uid) || isAdmin();
-        // Writes are handled by backend Cloud Functions only.
-        allow write: if false; // NO CLIENT WRITES
+        // A user can read transactions where they are either the payer or the payee.
+        // Admin can read all transactions.
+        allow read: if isSignedIn() && (resource.data.payerId == request.auth.uid || resource.data.payeeId == request.auth.uid || isAdmin());
+        
+        // Transactions are immutable records. They are created by Cloud Functions
+        // and should never be updated or deleted from the client-side.
+        allow write: if false; 
     }
     
     match /users/{userId}/partnerApplications/{applicationId} {
         allow read: if isOwner(userId) || isAdmin();
         allow create: if isOwner(userId);
-        // Only admin can update status
+        // Only admin can update the status of an application.
         allow update: if isAdmin();
     }
   }
