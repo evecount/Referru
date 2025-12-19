@@ -1,4 +1,3 @@
-
 'use client';
 
 import Link from 'next/link';
@@ -23,11 +22,14 @@ export function AppHeader() {
         <span className="ml-2 text-xl font-bold font-headline text-primary">REFERRU</span>
       </Link>
       <nav className="ml-auto flex gap-4 sm:gap-6 items-center">
-        <Link href="/#features" className="text-sm font-medium hover:underline underline-offset-4">
-          Features
+        <Link href="/case-study" className="text-sm font-medium hover:underline underline-offset-4">
+          Case Study
         </Link>
-        <Link href="/#why-partner" className="text-sm font-medium hover:underline underline-offset-4">
-          Why Partner
+        <Link href="/#philosophy" className="text-sm font-medium hover:underline underline-offset-4">
+          Philosophy
+        </Link>
+        <Link href="/#how-it-works" className="text-sm font-medium hover:underline underline-offset-4">
+          How It Works
         </Link>
         <Link href="/#join" className="text-sm font-medium hover:underline underline-offset-4">
           Join
