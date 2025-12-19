@@ -89,3 +89,51 @@ By building it this way:
 * **For the Partner:** It feels like they are "leveling up" their business.
 * **For the Brand:** They know only "Certified" partners are sending them leads.
 * **For the Us (Admin):** You can track which sectors are the most profitable and recruit more "Aunts" for those specific tabs.
+---
+### **The Admin Quiz Review UI: "The Certification Desk"**
+
+In your **Master Admin Table**, a new notification will appear when a Partner completes a "Strategic" quiz. Clicking it opens the **Audit View**.
+
+#### **The Audit Card Components:**
+
+* **Attempts & Timing:** Did they pass in 2 minutes (likely guessed) or 10 minutes (actually read the compliance material)?
+* **The "Red Flag" Filter:** The UI highlights specific "Critical Compliance" questions. If they missed the question about *"Sharing private data without consent,"* even if they got 90% overall, you might want to manually review them.
+* **The LinkedIn Correlation:** A side-by-side view of their LinkedIn profile and their quiz answers. (e.g., Does their experience match the level of sophistication in their answers?)
+
+---
+
+### **The "Compliance-First" Quiz Content (Real Estate & Insurance Tab)**
+
+This is the actual content you’ll load into the **Campaign Builder** for high-ticket sectors.
+
+**Question 1: The Role Definition**
+
+* **Prompt:** As a Referru Partner, what is your legal relationship to the Real Estate/Insurance Brand?
+* **Options:**
+* A) I am a licensed sub-agent.
+* B) I am an independent **Strategic Introducer** only. (Correct)
+* C) I am a member of their sales team.
+
+**Question 2: Handling Sensitive Info**
+
+* **Prompt:** A client sends you their Social Security Number or private financial statements. What do you do?
+* **Options:**
+* A) Upload it to the Referru Lead notes.
+* B) **Immediately delete it** and instruct them to provide it only to the licensed professional via the Brand's secure portal. (Correct)
+* C) Keep it for my records.
+
+**Question 3: The "Anti-Sales" Clause**
+
+* **Prompt:** Your referral asks, "Which insurance policy is best for me?"
+* **Options:**
+* A) I give them my personal opinion.
+* B) I say, "That is a great question for the licensed expert I'm connecting you with." (Correct)
+
+---
+
+### **The Backend Logic: "Auto-Tiering"**
+
+Based on the Quiz results, the Admin UI allows you to "Tier" the Partner.
+
+* **Silver Tier:** Passed the quiz. (Standard $10/$200).
+* **Gold Tier:** Passed with 100% + Verified LinkedIn Experience. (Unlocked higher commissions or "Override" bonuses).
