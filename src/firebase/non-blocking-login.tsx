@@ -39,6 +39,7 @@ export function initiateEmailSignUp(authInstance: Auth, email: string, name: str
           role = 'sales';
       }
 
+      // This is a critical setup operation, so we can await it.
       await setDoc(userDocRef, {
         id: userCredential.user.uid,
         name: name,
@@ -50,10 +51,11 @@ export function initiateEmailSignUp(authInstance: Auth, email: string, name: str
       // Initialize the user's wallet
       const walletRef = doc(firestore, 'wallets', userCredential.user.uid);
       await setDoc(walletRef, {
+          id: userCredential.user.uid, // Explicitly set wallet ID
+          userId: userCredential.user.uid,
           availableBalance: 0,
           pendingBalance: 0,
           currency: 'SGD',
-          userId: userCredential.user.uid
       });
     }
   }).catch(error => {
