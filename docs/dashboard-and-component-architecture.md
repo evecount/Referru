@@ -1,26 +1,45 @@
-# Referru Dashboard & Component Architecture
+# Referru Dashboard & Component Architecture ("Fintech Ethos")
 
-To rebuild Referru with the new "Fintech Ethos," we need to establish a **Common Core** of components that every user sees, and then branch out into the highly specialized dashboards for the **Platform Owner (You)**, the **Brand**, and the **Partner**.
-
-Think of this as a "Single Source of Truth" architecture. Every user is looking at the same data (the "Lead"), but they see different angles of it.
+To rebuild Referru with the new "Fintech Ethos," we need a structure that supports **multi-tenancy**. This means the app "feels" like a different product depending on who logs in. This architecture prioritizes role-based logic and the "Digital Wallet" concept shared across components.
 
 ---
 
-### **1. The Common Core (Shared Components)**
+### **1. Next.js 15 (App Router) Folder Structure**
 
-Regardless of user type, these components provide the "Salesforce" feel and ensure consistency.
+This structure ensures that the **Brand**, **Sales**, and **Partner** dashboards are completely isolated for security, but share the same design system.
 
-* **The Ledger/Transaction Feed:** A standardized table showing a history of financial movements.
-* **The Status Badge System:** A unified set of colors for the lead journey:
-  * `Pending` (Yellow), `Vetted` (Blue), `Claimed` (Purple), `Sold` (Green), `Disputed` (Red).
-* **The Wallet Summary Card:** A high-level header component showing `Available Balance`, `Pending Dividends`, and `Total Earnings`.
-* **Auth & Profile Management:** Standardized Firebase Auth flows with role-based redirection.
+```text
+/src
+  /app
+    /(auth)              <-- Login, Multi-step Application Form (The Job App)
+    /(dashboards)
+      /partner           <-- The "Aunt" View: Referrals, Wallet, Toolbox
+      /sales             <-- The Sales View: Lead Feed, Claiming, CRM
+      /brand             <-- The Business View: Campaign Mgmt, ROI Reports
+      /admin             <-- Our View: Vetting Queue, Dispute Resolution
+    /api
+      /stripe-webhooks   <-- For Payouts/Fintech logic later
+  /components
+    /layout              <-- Sidebar, Navbar, UserNav (Shared)
+    /shared              <-- WalletCard, LedgerTable, LeadStatusBadge
+    /forms               <-- JobApplicationForm, QuizComponent
+    /leads               <-- LeadCard (The Multi-Perspective UI)
+  /lib
+    /firebase            <-- config.js, firestore.js, auth.js
+    /utils               <-- currencyFormatter.js, dateUtils.js
+  /services              <-- Firestore listeners (Real-time Ethos)
+```
+
+**Why This Structure Matters:**
+
+*   **Atomic Design:** By putting the `LeadCard` in a shared `/components/leads` folder, we can pass a `view` prop (e.g., `<LeadCard view="sales" />`). The card then knows to show the "Claim" button instead of the "Earnings" summary.
+*   **Vetting as the Gatekeeper:** The `/admin` folder is where you (the Us) manage **Marketplace Integrity**. No Partner can access the `/(dashboards)/partner` route until their `user.vettingStatus` flag is `true` in Firestore.
 
 ---
 
-### **2. User Type Specific Needs**
+### **2. User Type Specific Dashboard Needs**
 
-#### **A. US (Referru Admin / Platform Owners) - "The Gatekeeper"**
+#### **A. The Admin Dashboard: "The Gatekeeper"**
 
 Your job is **Marketplace Integrity**. You are the "Judge" and the "Acquirer."
 
@@ -34,36 +53,39 @@ Your job is **Marketplace Integrity**. You are the "Judge" and the "Acquirer."
 *   **Dispute Resolver (The Fintech Safety Net):**
     *   A list of "Flagged" leads. If a Salesperson says "the appointment never happened" but the Partner says it did, you see the internal chat log and make the final call on the $10.
 
-#### **B. BUSINESSES (The Brands) - "The Corporate View"**
-
-Their goal is **Scalable ROI**. They want to see revenue, not "clicks."
-
-*   **ROI Tracker:** A graph showing "Money Spent on Referru" vs. "Revenue Generated."
-*   **The Sales Leaderboard:** Seeing which of their internal salespeople are closing the most "Referru" leads.
-*   **Campaign Builder:** A wizard to set the "Rules" (e.g., $10 per appointment, $200 per sale).
-*   **Sales Team Management:** A sub-view to invite and manage their own internal salespeople.
-*   **Conversion Approval:** A feed where they (or their sales team) mark leads as "Sold" to trigger the $200 payout.
-
-#### **C. PARTNERS / REFERRERS (The "Aunts" & Professionals) - "The Aunt's Toolbox"**
+#### **B. The Partner Dashboard: "The Earnings Engine"**
 
 Their goal is **Passive/Active Income** and **Trust**.
 
+*   **The Referral Toolbox:** A section where they grab "Smart Links" that are already pre-qualified.
+*   **The Live Pipeline:** A vertical or horizontal visual tracker for every person they’ve referred.
+*   **The Dividend Wallet:** A specific view showing their $10 "In-Review" earnings vs. $200 "Confirmed" earnings.
 *   **The Share Center:** A clean UI to copy links or QR codes for different brands.
 *   **The Ledger:** A simple list showing:
     *   *John D.* -> **Status:** Claimed ($10 Pending)
     *   *Sarah K.* -> **Status:** Sold ($200 Earned)
 *   **The "Nudge" Feature:** A button to send a pre-written text to their referral: *"Hey Sarah, just checking if the Solar guy reached out yet!"*
-*   **The Triple-Gate Onboarding:**
-    1.  **Quiz Module:** Interactive component to prove brand knowledge.
-    2.  **Professional App:** File upload for credentials/LinkedIn.
-    3.  **Loyalty Verification:** A "Check my Email" button to scan for past purchases.
 *   **Lead Journey Map:** A visual timeline for every person they referred, so they know exactly where their $200 is in the pipeline.
 
-#### **D. The Salesperson Dashboard: "The Lead Feed"**
+#### **C. The Salesperson Dashboard: "The Opportunity Marketplace"**
 
+*   **The Lead Feed:** A marketplace of high-intent leads. They see the "Quiz Results" (John Doe scored 95% on Solar knowledge) but no contact info.
+*   **The Claimed Queue:** Their personal CRM. Once they pay the $10 "Mental Commitment," the phone/email is revealed here.
+*   **The Status Toggle:** Big, clear buttons for "Appointment Met" (Triggers Partner's $10) and "Closed Sale" (Triggers Partner's $200).
 *   **The Blind Marketplace:** They see a list of available leads with "Intent Scores" (e.g., "Customer is 90% ready to buy").
 *   **The Paywall:** A "Unlock Contact" button. Clicking this triggers the $10 ledger entry.
 *   **The Outcome Toggle:** A simple "Did you meet?" Yes/No.
+
+
+#### **D. The Brand Dashboard: "The Profit Center"**
+
+Their goal is **Scalable ROI**. They want to see revenue, not "clicks."
+
+*   **Campaign Headquarters:** Where they set the "Referru Rules" ($10 per lead, $200 per sale).
+*   **Sales Team Audit:** Monitoring their salespeople to ensure they aren't rejecting leads unfairly.
+*   **Financial Settlement:** A monthly "Statement" showing exactly what is owed to the Referru Wallet based on the automated ledger.
+*   **ROI Tracker:** A graph showing "Money Spent on Referru" vs. "Revenue Generated."
+*   **The Sales Leaderboard:** Seeing which of their internal salespeople are closing the most "Referru" leads.
 
 ---
 
