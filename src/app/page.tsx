@@ -639,7 +639,6 @@ const BookSelectionScreen = ({ onSelectBook, onSignIn, onSignOut }: {
 export default function HomePage() {
   const { toast } = useToast();
   const [session, setSession] = useState<StudySession | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const { user, isUserLoading } = useUser();
   const auth = useAuth();
   
@@ -666,7 +665,6 @@ export default function HomePage() {
   }
 
   const handleSelectBook = async (book: Textbook) => {
-    setIsLoading(true);
     try {
         const pageCount = await getPageCount(book.downloadUrl);
         setSession({ 
@@ -683,8 +681,6 @@ export default function HomePage() {
             description: "There might be a problem with the file or network access. Check CORS settings on your bucket if this persists."
         });
         setSession(null);
-    } finally {
-        setIsLoading(false);
     }
   }
 
@@ -716,5 +712,3 @@ export default function HomePage() {
        />
    );
 }
-
-    
